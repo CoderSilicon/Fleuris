@@ -277,6 +277,78 @@ export function normalizeGraph(input, { slug: forcedSlug } = {}) {
   }
 }
 
+/**
+ * Split a node ("sub-heading") and its topic branch into a standalone graph.
+ *
+ * The returned graph is already normalized and safe to hand to `importGraph`.
+ * `sourceNodeIds` keeps the original ids so the caller can optionally remove
+ * the branch from the source graph after the copy has been created.
+ */
+export function buildDisintegrationGraph(graph, rootId, options = {}) {
+  const sourceNodes = Array.isArray(graph?.nodes) ? graph.nodes : []
+  const sourceConnections = Array.isArray(graph?.connections) ? graph.connections : []
+  const root = sourceNodes.find(node => String(node.id) === String(rootId))
+  if (!root) throw new Error('That node could not be found.')
+
+  const includeDescendants = options.includeDescendants !== false
+  const includeRelated = options.includeRelated !== false
+  const keyOf = id => String(id)
+
+  const includedIds = new Set([keyOf(root.id)])
+
+  if (includeDescendants) {
+    const queue = [keyOf(root.id)]
+
+    while (queue.length) {
+      const parentId = queue.shift()
+
+      for (const edge of sourceConnections) {
+        if (edge?.kind !== 'topic' || keyOf(edge.from) !== parentId) continue
+
+        const childId = keyOf(edge.to)
+        if (includedIds.has(childId)) continue
+
+        includedIds.add(childId)
+        queue.push(childId)
+      }
+    }
+  }
+
+  const includedNodes = sourceNodes.filter(node => includedIds.has(keyOf(node.id)))
+  const idMap = new Map(includedNodes.map((node, index) => [keyOf(node.id), index + 1]))
+
+  const includedConnections = sourceConnections
+    .filter((edge) => {
+      if (!idMap.has(keyOf(edge?.from)) || !idMap.has(keyOf(edge?.to))) return false
+      return includeRelated || edge.kind === 'topic'
+    })
+    .map((edge, index) => ({
+      id: index + 1,
+      from: idMap.get(keyOf(edge.from)),
+      to: idMap.get(keyOf(edge.to)),
+      kind: edge.kind === 'related' ? 'related' : 'topic',
+    }))
+
+  const now = new Date().toISOString()
+  const title = String(options.title ?? root.title).trim() || root.title || 'Untitled graph'
+
+  const draft = normalizeGraph({
+    title,
+    slug: options.slug || slugify(title),
+    description: options.description ?? `Disintegrated from “${graph?.title || 'another graph'}”.`,
+    nodes: includedNodes.map(node => ({ ...node, id: idMap.get(keyOf(node.id)) })),
+    connections: includedConnections,
+    view: null,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  return {
+    ...draft,
+    sourceNodeIds: includedNodes.map(node => node.id),
+  }
+}
+
 export function parseGraphFile(contents) {
   let raw
 

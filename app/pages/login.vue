@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { ArrowRight } from '@lucide/vue'
 import { authErrorKind, safeRedirect } from '~/utils/auth'
 
 useHead({ title: 'Sign in — Fleurıs' })
@@ -185,9 +186,10 @@ async function submit() {
         <NuxtLink
           v-if="needsAccount"
           :to="signupWithEmailLink"
-          class="mt-2 inline-block font-medium text-[#8CA4FF] transition-colors hover:text-white"
+          class="mt-2 inline-flex items-center gap-1.5 font-medium text-[#8CA4FF] transition-colors hover:text-white"
         >
-          Create an account instead →
+          Create an account instead
+          <ArrowRight class="h-3.5 w-3.5" :stroke-width="1.8" />
         </NuxtLink>
       </div>
 

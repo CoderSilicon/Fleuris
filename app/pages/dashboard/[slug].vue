@@ -1,9 +1,35 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { wouldCreateTopicCycle, downloadGraphFile, NODE_TYPE_META as TYPE_META, NODE_TYPES } from '~/utils/graph'
+import {
+    ArrowDownLeft,
+    ArrowDownRight,
+    ArrowLeftRight,
+    ArrowRight,
+    Check,
+    ChevronRight,
+    CornerDownRight,
+    FileDown,
+    GitFork,
+    Info,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Scissors,
+    Search,
+    X,
+} from '@lucide/vue'
+import {
+    buildDisintegrationGraph,
+    downloadGraphFile,
+    NODE_TYPE_META as TYPE_META,
+    NODE_TYPES,
+    slugify,
+    uniqueSlug,
+    wouldCreateTopicCycle,
+} from '~/utils/graph'
 
 const route = useRoute()
-const { getGraph, saveGraph, cloudStatus } = useGraphs()
+const router = useRouter()
+const { graphs, getGraph, importGraph, saveGraph, cloudStatus } = useGraphs()
 const { isCloud } = useAuth()
 
 const slug = computed(() => String(route.params.slug || ''))
@@ -16,7 +42,7 @@ const awaitingCloud = computed(() => (
 ))
 
 useHead(() => ({
-    title: `${graph.value.title} `
+    title: graph.value?.title ? `${graph.value.title} — fleurıs` : 'Graph — fleurıs',
 }))
 
 const NODE_W = 192
@@ -38,10 +64,11 @@ const shortcutRows = [
     { label: 'Connect selected / two selected', keys: 'C' },
     { label: 'Edit selected node', keys: 'Enter' },
     { label: 'Delete selected nodes', keys: 'Del' },
-    { label: 'Duplicate selected', keys: '⌘ / Ctrl + D' },
+    { label: 'Duplicate selected', keys: 'Cmd / Ctrl + D' },
     { label: 'Fit to view', keys: 'F' },
     { label: 'Auto arrange', keys: 'A' },
-    { label: 'Save now', keys: '⌘ / Ctrl + S' },
+    { label: 'Toggle sidebar', keys: '\\' },
+    { label: 'Save now', keys: 'Cmd / Ctrl + S' },
 ]
 
 const controlClass = 'inline-flex items-center justify-center rounded-md p-1.5 text-white/35 transition-colors hover:bg-white/[0.06] hover:text-white'
@@ -103,6 +130,24 @@ const pointerGraph = reactive({ x: 0, y: 0, visible: false })
 const contextMenu = reactive({ open: false, nodeId: null, x: 0, y: 0 })
 const canvasMenu = reactive({ open: false, x: 0, y: 0 })
 const shortcutsOpen = ref(false)
+
+const SIDEBAR_STORAGE_KEY = 'fleuris.workspace.sidebar-collapsed.v1'
+const sidebarCollapsed = ref(false)
+
+const disintegrateTarget = ref(null)
+const disintegrating = ref(false)
+const disintegrateError = ref('')
+const disintegrateTitleRef = ref(null)
+const disintegrateForm = reactive({
+    title: '',
+    slug: '',
+    description: '',
+    includeDescendants: true,
+    includeRelated: true,
+    removeFromSource: false,
+    downloadFile: true,
+    openAfter: true,
+})
 
 const toast = ref('')
 let toastTimer = null
@@ -262,6 +307,27 @@ const filteredNodes = computed(() => {
     return nodes.value.filter(n =>
         `${n.title} ${n.description} ${n.type}`.toLowerCase().includes(query)
     )
+})
+
+const disintegrateSlugPreview = computed(() => {
+    const base = slugify(disintegrateForm.slug || disintegrateForm.title) || 'new-graph'
+    return uniqueSlug(base, graphs.value.map(item => item.slug))
+})
+
+const disintegratePreview = computed(() => {
+    if (!disintegrateTarget.value || !graph.value) return null
+
+    try {
+        return buildDisintegrationGraph(graph.value, disintegrateTarget.value.id, {
+            title: disintegrateForm.title,
+            slug: disintegrateSlugPreview.value,
+            description: disintegrateForm.description,
+            includeDescendants: disintegrateForm.includeDescendants,
+            includeRelated: disintegrateForm.includeRelated,
+        })
+    } catch {
+        return null
+    }
 })
 
 // --- Graph geometry -----------------------------------------------------
@@ -939,7 +1005,7 @@ function openNodeMenu(node, event) {
     setSelection([node.id])
     contextMenu.nodeId = node.id
     contextMenu.x = Math.max(12, Math.min(event.clientX, window.innerWidth - 292))
-    contextMenu.y = Math.max(12, Math.min(event.clientY, window.innerHeight - 470))
+    contextMenu.y = Math.max(12, Math.min(event.clientY, window.innerHeight - 560))
     contextMenu.open = true
     canvasMenu.open = false
 }
@@ -956,6 +1022,79 @@ function closeMenus() {
     contextMenu.open = false
     canvasMenu.open = false
     shortcutsOpen.value = false
+}
+
+// --- Sidebar & disintegration -------------------------------------------
+function toggleSidebar() {
+    sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+function openDisintegrate(node) {
+    if (!node || !graph.value) return
+
+    disintegrateTarget.value = node
+    disintegrateError.value = ''
+    disintegrateForm.title = node.title
+    disintegrateForm.slug = slugify(node.title)
+    disintegrateForm.description = `Part of “${graph.value.title}”.`
+    disintegrateForm.includeDescendants = true
+    disintegrateForm.includeRelated = true
+    disintegrateForm.removeFromSource = false
+    disintegrateForm.downloadFile = true
+    disintegrateForm.openAfter = true
+
+    closeMenus()
+    if (detailsNodeId.value === node.id) closeDetails()
+    nextTick(() => disintegrateTitleRef.value?.focus())
+}
+
+function closeDisintegrate() {
+    disintegrateTarget.value = null
+    disintegrateError.value = ''
+}
+
+function confirmDisintegrate() {
+    if (disintegrating.value || !disintegrateTarget.value || !graph.value) return
+
+    let payload
+    try {
+        payload = buildDisintegrationGraph(graph.value, disintegrateTarget.value.id, {
+            title: disintegrateForm.title,
+            slug: disintegrateSlugPreview.value,
+            description: disintegrateForm.description,
+            includeDescendants: disintegrateForm.includeDescendants,
+            includeRelated: disintegrateForm.includeRelated,
+        })
+    } catch (error) {
+        disintegrateError.value = error instanceof Error ? error.message : 'That branch could not be split.'
+        return
+    }
+
+    disintegrating.value = true
+    try {
+        const created = importGraph(payload)
+        const removed = new Set(payload.sourceNodeIds.map(id => String(id)))
+
+        if (disintegrateForm.removeFromSource) {
+            nodes.value = nodes.value.filter(node => !removed.has(String(node.id)))
+            connections.value = connections.value.filter(edge => (
+                !removed.has(String(edge.from)) && !removed.has(String(edge.to))
+            ))
+            setSelection(selectedNodeIds.value.filter(id => !removed.has(String(id))))
+            if (detailsNodeId.value != null && removed.has(String(detailsNodeId.value))) closeDetails()
+            persistGraph()
+        }
+
+        if (disintegrateForm.downloadFile) downloadGraphFile(created)
+
+        const suffix = disintegrateForm.removeFromSource ? ' and removed from this graph' : ''
+        showToast(`Disintegrated “${truncate(created.title, 22)}”${suffix}`)
+        closeDisintegrate()
+
+        if (disintegrateForm.openAfter) router.push(`/dashboard/${created.slug}`)
+    } finally {
+        disintegrating.value = false
+    }
 }
 
 function deleteFromContext() {
@@ -1196,7 +1335,9 @@ function editSelectedNode() {
 
 function onKeyDown(event) {
     if (event.key === 'Escape') {
-        if (shortcutsOpen.value) {
+        if (disintegrateTarget.value) {
+            closeDisintegrate()
+        } else if (shortcutsOpen.value) {
             shortcutsOpen.value = false
         } else if (contextMenu.open || canvasMenu.open) {
             closeMenus()
@@ -1237,7 +1378,7 @@ function onKeyDown(event) {
 
     // Plain shortcuts should not fire while a modal or popover owns the screen.
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (pendingConnection.value || shortcutsOpen.value) return
+    if (pendingConnection.value || shortcutsOpen.value || disintegrateTarget.value) return
 
     switch (event.key.toLowerCase()) {
         case 'n':
@@ -1255,6 +1396,10 @@ function onKeyDown(event) {
         case 'a':
             event.preventDefault()
             autoArrange()
+            break
+        case '\\':
+            event.preventDefault()
+            toggleSidebar()
             break
         case 'enter':
             // Let a focused button/link handle its own activation.
@@ -1274,7 +1419,22 @@ function onKeyDown(event) {
     }
 }
 
+watch(sidebarCollapsed, (collapsed) => {
+    if (!import.meta.client) return
+    try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0')
+    } catch {
+        // A blocked storage API should never break the editor.
+    }
+})
+
 onMounted(() => {
+    try {
+        sidebarCollapsed.value = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    } catch {
+        sidebarCollapsed.value = false
+    }
+
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('beforeunload', persistGraph)
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -1301,7 +1461,7 @@ onUnmounted(() => {
 <template>
     <ClientOnly>
         <div v-if="!graph && awaitingCloud"
-            class="flex h-screen w-screen flex-col items-center justify-center gap-5 bg-[#0E1117] px-6 geist-400 text-[#F5F4EF]">
+            class="app-viewport flex flex-col items-center justify-center gap-5 bg-[#0E1117] px-6 geist-400 text-[#F5F4EF]">
             <span class="h-6 w-6 animate-spin rounded-full border-2 border-[#3155D9]/25 border-t-[#6D86FF]"></span>
             <div class="max-w-sm text-center">
                 <h1 class="text-lg font-semibold tracking-tight text-white">Looking for your graph…</h1>
@@ -1312,7 +1472,7 @@ onUnmounted(() => {
         </div>
 
         <div v-else-if="!graph"
-            class="flex h-screen w-screen flex-col items-center justify-center gap-6 bg-[#0E1117] px-6 geist-400 text-[#F5F4EF]">
+            class="app-viewport flex flex-col items-center justify-center gap-6 bg-[#0E1117] px-6 geist-400 text-[#F5F4EF]">
             <div
                 class="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.025]">
                 <svg class="h-6 w-6 text-white/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1334,7 +1494,7 @@ onUnmounted(() => {
         </div>
 
         <section v-else
-            class="relative flex h-screen w-screen select-none flex-col overflow-hidden bg-[#0c0c0d] geist-400 text-[#F5F4EF]">
+            class="app-viewport relative flex select-none flex-col overflow-hidden bg-[#0c0c0d] geist-400 text-[#F5F4EF]">
             <!-- Top navigation -->
             <header class="relative z-30 h-16 shrink-0 border-b border-white/[0.07] bg-[#111113]/90 backdrop-blur-xl">
                 <div class="flex h-full items-center gap-3 px-4 md:px-5">
@@ -1355,7 +1515,7 @@ onUnmounted(() => {
                     </NuxtLink>
 
                     <span class="hidden max-w-[180px] truncate text-[11.5px] text-white/30 lg:block">{{ graphTitle
-                    }}</span>
+                        }}</span>
 
                     <div class="ml-auto flex min-w-0 items-center gap-2">
                         <div class="flex items-center gap-1 p-1">
@@ -1485,94 +1645,117 @@ onUnmounted(() => {
 
             <div class="flex min-h-0 flex-1">
                 <!-- Workspace sidebar -->
-                <aside class="hidden w-[268px] shrink-0 flex-col border-r border-white/[0.07] bg-[#0c0c0d]/75 lg:flex">
-                    <div class="border-b border-white/[0.07] p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0 flex-1">
-                                <p class="mt-1 truncate text-[10px] text-white/25">/dashboard/{{ slug }}</p>
-
-                                <div v-if="isEditingGraphTitle" class="mt-1">
-                                    <input ref="titleInputRef" v-model="graphTitleDraft" maxlength="80"
-                                        class="w-full rounded-md border border-[#3155D9]/60 bg-[#0E1117] px-2 py-1 text-[13px] font-semibold text-white outline-none focus:ring-1 focus:ring-[#3155D9]/50"
-                                        @keydown.enter.prevent="saveTitle" @keydown.esc.prevent="cancelTitleEdit"
-                                        @blur="isEditingGraphTitle && saveTitle()" />
-                                </div>
-
-                                <div v-else class="mt-1 flex items-center gap-1.5">
-                                    <h1 class="min-w-0 truncate text-[13px] font-semibold text-white/85">
-                                        {{ graphTitle }}
-                                    </h1>
-                                    <button @click="beginTitleEdit" title="Rename graph"
-                                        class="shrink-0 rounded-md p-1 text-white/25 transition-colors hover:bg-white/[0.06] hover:text-white">
-                                        <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="m16.5 3.5 4 4L8 20H4v-4L16.5 3.5Z" />
-                                        </svg>
-                                    </button>
-                                </div>
-
-
-                            </div>
-                            <button @click="addNodeAtCenter" title="Add node"
-                                class="rounded-lg  bg-white/[0.03] p-1.5 text-white/45 transition-colors hover:border-[#3155D9]/50 hover:text-white">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M12 5v14m-7-7h14" />
-                                </svg>
+                <aside
+                    class="hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#0c0c0d]/75 transition-[width] duration-200 ease-out lg:flex"
+                    :class="sidebarCollapsed ? 'w-[56px]' : 'w-[268px]'">
+                    <template v-if="sidebarCollapsed">
+                        <div class="flex shrink-0 items-center justify-center border-b border-white/[0.07] p-2.5">
+                            <button @click="toggleSidebar" title="Open sidebar (\)" aria-label="Open sidebar"
+                                class="rounded-lg border border-white/[0.06] bg-white/[0.03] p-1.5 text-white/45 transition-colors hover:border-white/[0.16] hover:text-white">
+                                <PanelLeftOpen class="h-4 w-4" :stroke-width="1.8" />
                             </button>
                         </div>
 
-                        <p v-if="graphDescription"
-                            class="mt-3 line-clamp-2 text-[10.5px] leading-relaxed text-white/30">
-                            {{ graphDescription }}
-                        </p>
-
-                        <div class="relative mt-4">
-                            <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/25"
-                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" />
-                            </svg>
-                            <input v-model="searchQuery" type="search" placeholder="Find a node…"
-                                class="w-full rounded-full border border-white/[0.08] bg-transparent py-2 pl-9 pr-3 text-[12px] text-white/80 outline-none transition-colors placeholder:text-white/25 focus:border-[#0d0d0d]" />
-                        </div>
-                    </div>
-
-                    <div class="flex-1 overflow-y-auto p-2" @wheel.stop>
-                        <div class="flex items-center justify-between px-2.5 pb-1 pt-1">
-                            <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">Nodes</p>
-                            <span class="font-mono text-[10px] text-white/30">{{ filteredNodes.length }}</span>
-                        </div>
-
-                        <div class="space-y-0.5 mt-1">
+                        <div class="app-scroll flex-1 overflow-y-auto p-1.5" @wheel.stop>
                             <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
-                                class="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors"
-                                :class="selectedNodeId === node.id ? 'bg-white/[0.07] text-white' : 'hover:bg-white/[0.04] text-white/70'">
-                                <span class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                :title="`${node.title} · ${node.type}`" :aria-label="node.title"
+                                class="flex w-full items-center justify-center rounded-lg py-2 transition-colors"
+                                :class="selectedNodeId === node.id ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'">
+                                <span class="h-2 w-2 shrink-0 rounded-full"
                                     :style="{ backgroundColor: typeColor(node.type) }"></span>
-
-                                <span class="min-w-0 flex-1">
-                                    <span
-                                        class="block truncate text-[12px] font-medium transition-colors group-hover:text-white">
-                                        {{ node.title }}
-                                    </span>
-                                    <span class="mt-0.5 block truncate text-[10px] text-white/35">
-                                        <template v-if="getMainTopic(node.id)">↳ {{ getMainTopic(node.id).node.title
-                                            }}</template>
-                                        <template v-else>Top-level topic</template>
-                                    </span>
-                                </span>
-
-                                <span class="shrink-0 font-mono text-[10px] text-white/25">
-                                    {{ degree(node.id) }}
-                                </span>
                             </button>
+
+                            <p v-if="!filteredNodes.length" class="py-6 text-center text-[10px] text-white/25">—</p>
+                        </div>
+                    </template>
+
+                    <template v-else>
+                        <div class="border-b border-white/[0.07] p-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <p class="mt-1 truncate text-[10px] text-white/25">/dashboard/{{ slug }}</p>
+
+                                    <div v-if="isEditingGraphTitle" class="mt-1">
+                                        <input ref="titleInputRef" v-model="graphTitleDraft" maxlength="80"
+                                            class="w-full rounded-md border border-[#3155D9]/60 bg-[#0E1117] px-2 py-1 text-[13px] font-semibold text-white outline-none focus:ring-1 focus:ring-[#3155D9]/50"
+                                            @keydown.enter.prevent="saveTitle" @keydown.esc.prevent="cancelTitleEdit"
+                                            @blur="isEditingGraphTitle && saveTitle()" />
+                                    </div>
+
+                                    <div v-else class="mt-1 flex items-center gap-1.5">
+                                        <h1 class="min-w-0 truncate text-[13px] font-semibold text-white/85">
+                                            {{ graphTitle }}
+                                        </h1>
+                                        <button @click="beginTitleEdit" title="Rename graph"
+                                            class="shrink-0 rounded-md p-1 text-white/25 transition-colors hover:bg-white/[0.06] hover:text-white">
+                                            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="m16.5 3.5 4 4L8 20H4v-4L16.5 3.5Z" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <button @click="toggleSidebar" title="Collapse sidebar (\)"
+                                    aria-label="Collapse sidebar"
+                                    class="shrink-0 rounded-lg border border-white/[0.06] bg-white/[0.03] p-1.5 text-white/45 transition-colors hover:border-[#3155D9]/50 hover:text-white">
+                                    <PanelLeftClose class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                </button>
+                            </div>
+
+                            <p v-if="graphDescription"
+                                class="mt-3 line-clamp-2 text-[10.5px] leading-relaxed text-white/30">
+                                {{ graphDescription }}
+                            </p>
+
+                            <div class="relative mt-4">
+                                <Search
+                                    class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/25"
+                                    :stroke-width="2" />
+                                <input v-model="searchQuery" type="search" placeholder="Find a node…"
+                                    class="w-full rounded-full border border-white/[0.08] bg-transparent py-2 pl-9 pr-3 text-[12px] text-white/80 outline-none transition-colors placeholder:text-white/25 focus:border-[#4B6BFF]/60" />
+                            </div>
                         </div>
 
-                        <p v-if="!filteredNodes.length" class="px-3 py-10 text-center text-[11.5px] text-white/30">
-                            No nodes match.
-                        </p>
-                    </div>
+                        <div class="app-scroll flex-1 overflow-y-auto p-2" @wheel.stop>
+                            <div class="flex items-center justify-between px-2.5 pb-1 pt-1">
+                                <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">Nodes</p>
+                                <span class="font-mono text-[10px] text-white/30">{{ filteredNodes.length }}</span>
+                            </div>
+
+                            <div class="space-y-0.5 mt-1">
+                                <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
+                                    class="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors"
+                                    :class="selectedNodeId === node.id ? 'bg-white/[0.07] text-white' : 'hover:bg-white/[0.04] text-white/70'">
+                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                        :style="{ backgroundColor: typeColor(node.type) }"></span>
+
+                                    <span class="min-w-0 flex-1">
+                                        <span
+                                            class="block truncate text-[12px] font-medium transition-colors group-hover:text-white">
+                                            {{ node.title }}
+                                        </span>
+                                        <span class="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-white/35">
+                                            <template v-if="getMainTopic(node.id)">
+                                                <CornerDownRight class="h-3 w-3 shrink-0 text-white/25"
+                                                    :stroke-width="1.8" />
+                                                <span class="truncate">{{ getMainTopic(node.id).node.title }}</span>
+                                            </template>
+                                            <template v-else>Top-level topic</template>
+                                        </span>
+                                    </span>
+
+                                    <span class="shrink-0 font-mono text-[10px] text-white/25">
+                                        {{ degree(node.id) }}
+                                    </span>
+                                </button>
+                            </div>
+
+                            <p v-if="!filteredNodes.length" class="px-3 py-10 text-center text-[11.5px] text-white/30">
+                                No nodes match.
+                            </p>
+                        </div>
+                    </template>
                 </aside>
 
                 <!-- Canvas -->
@@ -1587,10 +1770,8 @@ onUnmounted(() => {
                             <!-- Connections -->
                             <g fill="none">
                                 <path v-for="item in renderedConnections" :key="item.id" :d="item.path"
-                                    :stroke="item.color" :stroke-width="item.width"
-                                    :stroke-opacity="item.opacity"
-                                    :stroke-dasharray="item.dashed ? '5 7' : null"
-                                    stroke-linecap="round"
+                                    :stroke="item.color" :stroke-width="item.width" :stroke-opacity="item.opacity"
+                                    :stroke-dasharray="item.dashed ? '5 7' : null" stroke-linecap="round"
                                     class="transition-all duration-150" />
                             </g>
 
@@ -1707,7 +1888,7 @@ onUnmounted(() => {
                                 <template v-else>
                                     From <span class="font-semibold text-[#A9B8FF]">{{ truncate(connectSourceNode.title,
                                         20)
-                                    }}</span> — now click the second node.
+                                        }}</span> — now click the second node.
                                 </template>
                             </p>
                             <button @click="cancelConnect"
@@ -1781,7 +1962,7 @@ onUnmounted(() => {
                                         {{ detailsNode.type }}
                                     </span>
 
-                                    <span class="text-white/20">·</span>
+                                    <span class="h-0.5 w-0.5 shrink-0 rounded-full bg-white/25"></span>
 
                                     <span class="text-white/40">
                                         {{ detailsConnectionCount }} {{ detailsConnectionCount === 1 ? 'link' : 'links'
@@ -1790,11 +1971,12 @@ onUnmounted(() => {
 
                                     <!-- Parent Topic Breadcrumb (Mirrors sidebar hierarchy) -->
                                     <template v-if="detailsMainTopic">
-                                        <span class="text-white/20">/</span>
+                                        <ChevronRight class="h-3 w-3 shrink-0 text-white/25" :stroke-width="1.8" />
                                         <button @click="openDetails(detailsMainTopic.node)"
                                             class="flex min-w-0 items-center gap-1 truncate text-white/45 transition-colors hover:text-white"
                                             title="Go to parent topic">
-                                            <span class="text-white/25">↳</span>
+                                            <CornerDownRight class="h-3 w-3 shrink-0 text-white/25"
+                                                :stroke-width="1.8" />
                                             <span class="truncate">{{ detailsMainTopic.node.title }}</span>
                                         </button>
                                     </template>
@@ -1899,10 +2081,9 @@ onUnmounted(() => {
                                                     </span>
                                                 </div>
 
-                                                <span
-                                                    class="shrink-0 text-[11px] text-white/20 transition-transform group-hover:translate-x-0.5 group-hover:text-white/60">
-                                                    →
-                                                </span>
+                                                <ArrowRight
+                                                    class="h-3.5 w-3.5 shrink-0 text-white/20 transition-transform group-hover:translate-x-0.5 group-hover:text-white/60"
+                                                    :stroke-width="1.8" />
                                             </button>
                                         </div>
 
@@ -1934,6 +2115,11 @@ onUnmounted(() => {
                                         </button>
                                     </template>
                                     <template v-else>
+                                        <button @click="openDisintegrate(detailsNode)"
+                                            title="Split this node and its subtopics into a new graph"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-[#4B6BFF]/25 bg-[#4B6BFF]/[0.08] px-3 py-1.5 text-[11.5px] font-medium text-[#A9B8FF] transition-colors hover:border-[#4B6BFF]/50 hover:bg-[#4B6BFF]/[0.14] hover:text-white">
+                                            Disintegrate
+                                        </button>
                                         <button @click="beginEdit"
                                             class="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-1.5 text-[11.5px] font-medium text-white/70 transition-colors hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white">
                                             Edit
@@ -1995,7 +2181,9 @@ onUnmounted(() => {
                                 <!-- Relationship Option Buttons (Using your defined classes) -->
                                 <div class="mt-4 space-y-2">
                                     <button @click="completeConnection('related')" :class="relationOptionClass">
-                                        <span :class="relationIconClass">↔</span>
+                                        <span :class="relationIconClass">
+                                            <ArrowLeftRight class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                        </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block text-[12.5px] font-medium text-white/85">Related
                                                 attachments</span>
@@ -2006,7 +2194,9 @@ onUnmounted(() => {
                                     </button>
 
                                     <button @click="completeConnection('from-subtopic')" :class="relationOptionClass">
-                                        <span :class="relationIconClass">⊂</span>
+                                        <span :class="relationIconClass">
+                                            <ArrowDownRight class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                        </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block text-[12.5px] font-medium text-white/85">
                                                 “{{ truncate(pendingNodes.from.title, 22) }}” is a subtopic of “{{
@@ -2019,7 +2209,9 @@ onUnmounted(() => {
                                     </button>
 
                                     <button @click="completeConnection('to-subtopic')" :class="relationOptionClass">
-                                        <span :class="relationIconClass">⊃</span>
+                                        <span :class="relationIconClass">
+                                            <ArrowDownLeft class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                        </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block text-[12.5px] font-medium text-white/85">
                                                 “{{ truncate(pendingNodes.to.title, 22) }}” is a subtopic of “{{
@@ -2037,6 +2229,180 @@ onUnmounted(() => {
                                     <button @click="cancelPendingConnection"
                                         class="rounded-lg border border-white/[0.08] px-3.5 py-1.5 text-[11.5px] font-medium text-white/50 transition-colors hover:bg-white/[0.04] hover:text-white">
                                         Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </transition>
+            </Teleport>
+
+            <!-- Disintegrate a node into its own graph -->
+            <Teleport to="body">
+                <transition enter-active-class="transition duration-150 ease-out"
+                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-100 ease-in"
+                    leave-to-class="scale-[0.98] opacity-0">
+                    <div v-if="disintegrateTarget" class="fixed inset-0 z-[85] flex items-center justify-center p-4">
+                        <div class="absolute inset-0 bg-[#050608]/80 backdrop-blur-sm" @pointerdown="closeDisintegrate">
+                        </div>
+
+                        <div class="relative flex max-h-[90vh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] shadow-2xl shadow-black/60"
+                            @pointerdown.stop>
+                            <div class="flex items-start gap-3 border-b border-white/[0.06] px-6 py-5">
+                                <span
+                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#4B6BFF]/25 bg-[#4B6BFF]/10 text-[#8CA4FF]">
+                                    <Scissors class="h-4 w-4" :stroke-width="1.8" />
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8CA4FF]/80">
+                                        Disintegration
+                                    </p>
+                                    <h2 class="mt-1 truncate text-[17px] font-semibold tracking-[-0.02em] text-white">
+                                        Split “{{ truncate(disintegrateTarget.title, 32) }}”
+                                    </h2>
+                                    <p class="mt-1 text-[11.5px] leading-relaxed text-white/40">
+                                        This node becomes the top-level topic of a new graph. Choose what travels with
+                                        it.
+                                    </p>
+                                </div>
+                                <button @click="closeDisintegrate" title="Close (Esc)"
+                                    class="shrink-0 rounded-lg p-1.5 text-white/35 transition-colors hover:bg-white/[0.05] hover:text-white">
+                                    <X class="h-4 w-4" :stroke-width="1.8" />
+                                </button>
+                            </div>
+
+                            <div class="app-scroll flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                                <div>
+                                    <label :class="fieldLabelClass">New graph name</label>
+                                    <input ref="disintegrateTitleRef" v-model="disintegrateForm.title" maxlength="80"
+                                        :class="fieldClass" placeholder="e.g. Cell biology" />
+                                </div>
+
+                                <div>
+                                    <label :class="fieldLabelClass">Slug</label>
+                                    <div
+                                        class="flex items-stretch overflow-hidden rounded-xl border border-white/[0.08] bg-[#0B0C10] transition-colors focus-within:border-[#4B6BFF]/60">
+                                        <span
+                                            class="flex shrink-0 items-center border-r border-white/[0.06] px-3 font-mono text-[11px] text-white/35">/dashboard/</span>
+                                        <input v-model="disintegrateForm.slug" maxlength="64" placeholder="cell-biology"
+                                            class="min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[12px] text-white outline-none placeholder:text-white/20" />
+                                    </div>
+                                    <p class="mt-1.5 truncate text-[10.5px] text-white/40">
+                                        Opens at <span class="font-mono text-white/70">/dashboard/{{
+                                            disintegrateSlugPreview
+                                            }}</span>
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label :class="fieldLabelClass">
+                                        Description <span
+                                            class="font-normal normal-case tracking-normal text-white/30">(optional)</span>
+                                    </label>
+                                    <textarea v-model="disintegrateForm.description" rows="2" maxlength="240"
+                                        :class="[fieldClass, 'resize-none leading-relaxed']"
+                                        placeholder="What will this graph cover?"></textarea>
+                                </div>
+
+                                <div class="rounded-xl border border-white/[0.07] bg-[#0B0C10]/70 p-3.5">
+                                    <div class="flex items-center gap-2 text-[11px] font-medium text-white/70">
+                                        <GitFork class="h-3.5 w-3.5 text-[#8CA4FF]" :stroke-width="1.8" />
+                                        Branch preview
+                                    </div>
+                                    <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-white/45">
+                                        <span><b class="font-mono text-white/80">{{ disintegratePreview?.nodes.length ??
+                                                0 }}</b>
+                                            nodes</span>
+                                        <ArrowRight class="h-3 w-3 text-white/25" :stroke-width="1.8" />
+                                        <span><b class="font-mono text-white/80">{{
+                                                disintegratePreview?.connections.length ?? 0
+                                                }}</b> links</span>
+                                    </div>
+                                    <p
+                                        class="mt-2 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-white/30">
+                                        <Info class="mt-0.5 h-3 w-3 shrink-0" :stroke-width="1.8" />
+                                        Links that leave this branch are dropped so the new file stays self-contained.
+                                    </p>
+                                    <p v-if="!disintegratePreview" class="mt-2 text-[11px] text-red-400">
+                                        This branch can no longer be split.
+                                    </p>
+                                </div>
+
+                                <div class="space-y-2.5 border-t border-white/[0.06] pt-4">
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-1">
+                                        <input v-model="disintegrateForm.includeDescendants" type="checkbox"
+                                            class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#4B6BFF]" />
+                                        <span class="text-[11.5px] leading-relaxed text-white/60">
+                                            <span class="font-medium text-white/80">Take subtopics with it</span>
+                                            <span class="mt-0.5 block text-white/35">Include every node below this one
+                                                in the topic
+                                                tree.</span>
+                                        </span>
+                                    </label>
+
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-1">
+                                        <input v-model="disintegrateForm.includeRelated" type="checkbox"
+                                            class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#4B6BFF]" />
+                                        <span class="text-[11.5px] leading-relaxed text-white/60">
+                                            <span class="font-medium text-white/80">Keep related links inside the
+                                                branch</span>
+                                            <span class="mt-0.5 block text-white/35">Related nodes are kept only when
+                                                they are
+                                                already part of the split.</span>
+                                        </span>
+                                    </label>
+
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-1">
+                                        <input v-model="disintegrateForm.removeFromSource" type="checkbox"
+                                            class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#F5A623]" />
+                                        <span class="text-[11.5px] leading-relaxed text-white/60">
+                                            <span class="font-medium text-[#F5C877]">Remove the branch from this
+                                                graph</span>
+                                            <span class="mt-0.5 block text-white/35">Off by default — your original copy
+                                                stays
+                                                untouched.</span>
+                                        </span>
+                                    </label>
+
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-1">
+                                        <input v-model="disintegrateForm.downloadFile" type="checkbox"
+                                            class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#4B6BFF]" />
+                                        <span class="flex items-start gap-2 text-[11.5px] text-white/60">
+                                            <FileDown class="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/35"
+                                                :stroke-width="1.8" />
+                                            <span class="font-medium text-white/80">Download a .fl copy</span>
+                                        </span>
+                                    </label>
+
+                                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-1">
+                                        <input v-model="disintegrateForm.openAfter" type="checkbox"
+                                            class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#4B6BFF]" />
+                                        <span class="text-[11.5px] text-white/60">
+                                            <span class="font-medium text-white/80">Open the new graph when done</span>
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <p v-if="disintegrateError" class="text-[11.5px] text-red-400">{{ disintegrateError }}
+                                </p>
+                            </div>
+
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-[#0D0F14] px-6 py-4">
+                                <span class="flex items-center gap-1.5 text-[10.5px] text-white/30">
+                                    <Check class="h-3 w-3 text-[#34D399]" :stroke-width="2" />
+                                    Saved to your graph library
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <button @click="closeDisintegrate"
+                                        class="rounded-lg border border-white/[0.08] px-3.5 py-1.5 text-[11.5px] font-medium text-white/50 transition-colors hover:bg-white/[0.04] hover:text-white">
+                                        Cancel
+                                    </button>
+                                    <button @click="confirmDisintegrate"
+                                        :disabled="!disintegratePreview || disintegrating"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-[#4B6BFF] px-4 py-1.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#5B78FF] disabled:cursor-not-allowed disabled:opacity-40">
+                                        <Scissors class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                        {{ disintegrating ? 'Disintegrating…' : 'Disintegrate' }}
                                     </button>
                                 </div>
                             </div>
@@ -2068,7 +2434,7 @@ onUnmounted(() => {
                     <div v-if="contextMenu.open && contextNode" class="fixed inset-0 z-[80]" @pointerdown="closeMenus"
                         @contextmenu.prevent>
                         <!-- Menu Container: Matches #111319 surface & hairline border -->
-                        <div class="fixed w-[260px] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#111319] p-1.5 shadow-2xl shadow-black/60"
+                        <div class="fixed w-[260px] app-scroll max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#111319] p-1.5 shadow-2xl shadow-black/60"
                             :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }" @pointerdown.stop>
                             <!-- Node Identity Header -->
                             <div class="flex items-center gap-2.5 px-2.5 py-2.5">
@@ -2081,7 +2447,7 @@ onUnmounted(() => {
                                     </p>
                                     <p class="text-[10px] text-white/40">
                                         {{ contextNode.type }}
-                                        <span class="mx-1 text-white/20">·</span>
+                                        <span class="mx-1 h-0.5 w-0.5 shrink-0 rounded-full bg-white/25"></span>
                                         {{ contextConnections.length }} {{ contextConnections.length === 1 ? 'link' :
                                             'links' }}
                                     </p>
@@ -2119,6 +2485,12 @@ onUnmounted(() => {
                                             d="M16 8V5a2 2 0 00-2-2H5a2 2 0 00-2 2v9a2 2 0 002 2h3" />
                                     </svg>
                                     Duplicate
+                                </button>
+
+                                <button :class="[menuItemClass, menuItemIdleClass]"
+                                    @click="openDisintegrate(contextNode)">
+                                    <Scissors :class="menuIconClass" :stroke-width="1.75" />
+                                    Disintegrate into new graph
                                 </button>
                             </div>
 

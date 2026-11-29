@@ -1,4 +1,6 @@
 <script setup>
+import { ArrowRight } from '@lucide/vue'
+
 const principles = [
   {
     title: 'Local by default',
@@ -81,8 +83,10 @@ const reminders = [
       <section class="border-t border-neutral-300 pt-10">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">If you sign in</h2>
-          <NuxtLink to="/documentation#accounts" class="text-xs geist-500 text-[#3155D9] transition-colors hover:text-[#2445BB]">
-            How accounts and sync work →
+          <NuxtLink to="/documentation#accounts"
+            class="inline-flex items-center gap-1.5 text-xs geist-500 text-[#3155D9] transition-colors hover:text-[#2445BB]">
+            How accounts and sync work
+            <ArrowRight class="h-3 w-3" :stroke-width="1.8" />
           </NuxtLink>
         </div>
         <p class="mt-4 max-w-4xl text-sm leading-relaxed text-neutral-600 geist-400 md:text-base">

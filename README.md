@@ -76,7 +76,7 @@ Each row in <code>public.graphs</code> belongs to a single user (<code>user_id</
 This repository houses both the fleurıs frontend and the backend in a single application, making it a mono repository:
 
 - **Dashboard** — A place to find, create, open, copy, import, export, and delete your graphs.
-- **Graph editor** — A canvas for capturing ideas, linking them, and shaping your map over time.
+- **Graph editor** — A canvas for capturing ideas, linking them, and shaping your map over time. Collapse the workspace sidebar with its panel button (or `\`), and **disintegrate** any node from its details or right-click menu into a new, self-contained graph — optionally taking subtopics, downloading a `.fl` copy, or removing the branch from the original.
 - **Auth** — A place which allows you to choose your choice about the data. Without others.
 
 ---

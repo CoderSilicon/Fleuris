@@ -1,91 +1,131 @@
 <template>
-  <svg viewBox="0 0 420 420" fill="none" role="img" aria-label="Fleuris Graphmark Logo">
-    <!-- Subtle Geometric Grid / Ottoman Tughra & Kufic Cadence -->
-    <g stroke="#3155D9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-      <!-- Primary Sweeping 'Ğ' (Yumuşak G) & 'S' / 'Ş' Calligraphic Arc -->
-      <path 
-        data-graph-path 
-        d="M285 115 C 210 75, 110 115, 115 205 C 120 295, 225 320, 290 265 C 325 235, 315 190, 255 195 L 205 195" 
-        stroke-width="1.5"
-      />
-      
-      <!-- Secondary 'Ç' / 'C' Crescent & 'Ü' / 'Ö' Diacritic Constellation -->
-      <path 
-        data-graph-path 
-        d="M250 130 C 175 110, 145 170, 155 225 C 165 275, 235 285, 275 245" 
-        opacity="0.7"
+  <svg viewBox="0 0 420 420" fill="none" role="img" aria-label="Fleuris Multi-Cluster Graph">
+    <!-- Subtle Connection Mesh -->
+    <g stroke="#3155D9" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Outer Web Perimeter -->
+      <path
+        data-graph-path
+        d="M210 78 L 116 126 L 76 210 L 116 294 L 210 342 L 304 294 L 344 210 L 304 126 Z"
+        stroke-width="1.2"
+        opacity="0.32"
       />
 
-      <!-- The Breve (˘) Crown Curve of 'Ğ' -->
-      <path 
-        data-graph-path 
-        d="M170 68 Q 210 96 250 68" 
-        stroke-width="1.5"
+      <!-- Inner Polyline Links Between Primary Nodes -->
+      <path
+        data-graph-path
+        d="M210 124 L 134 166 L 134 254 L 210 296 L 286 254 L 286 166 Z"
+        stroke-width="1.25"
+        opacity="0.45"
       />
 
-      <!-- Cedilla (¸) Tail Sweep of 'Ç' and 'Ş' -->
-      <path 
-        data-graph-path 
-        d="M210 298 C 202 325, 228 335, 212 356 C 204 366, 190 362, 188 352" 
-        stroke-width="1.4"
-      />
+      <!-- Radial Spokes into Central Perspective Hub (210, 210) -->
+      <path data-graph-path d="M210 210 L 210 124" stroke-width="1.5" opacity="0.7" />
+      <path data-graph-path d="M210 210 L 134 166" stroke-width="1.5" opacity="0.7" />
+      <path data-graph-path d="M210 210 L 134 254" stroke-width="1.5" opacity="0.7" />
+      <path data-graph-path d="M210 210 L 210 296" stroke-width="1.5" opacity="0.7" />
+      <path data-graph-path d="M210 210 L 286 254" stroke-width="1.5" opacity="0.7" />
+      <path data-graph-path d="M210 210 L 286 166" stroke-width="1.5" opacity="0.7" />
 
-      <!-- Structural Constellation Chords (Connecting Diacritics to Core Form) -->
-      <path data-graph-path d="M170 68 L 115 205 L 210 298" opacity="0.35" stroke-dasharray="3 4" />
-      <path data-graph-path d="M250 68 L 285 115 L 255 195 L 210 298" opacity="0.4" />
-      <path data-graph-path d="M115 205 L 205 195 L 290 265" opacity="0.45" />
-      
-      <!-- Kufic-inspired Square Geometric Echo -->
-      <path data-graph-path d="M155 145 L 265 145 L 265 255 L 155 255 Z" opacity="0.2" />
+      <!-- Outer Satellite Stems & Sub-Branches -->
+      <path data-graph-path d="M210 124 L 210 78" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M210 124 L 164 88" stroke-width="1.15" opacity="0.42" />
+      <path data-graph-path d="M210 124 L 256 88" stroke-width="1.15" opacity="0.42" />
+
+      <path data-graph-path d="M134 166 L 116 126" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M134 166 L 76 210" stroke-width="1.2" opacity="0.45" />
+      <path data-graph-path d="M116 126 L 78 106" stroke-width="1.1" opacity="0.4" />
+
+      <path data-graph-path d="M134 254 L 116 294" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M134 254 L 76 210" stroke-width="1.2" opacity="0.45" />
+      <path data-graph-path d="M116 294 L 78 314" stroke-width="1.1" opacity="0.4" />
+
+      <path data-graph-path d="M210 296 L 210 342" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M210 296 L 164 332" stroke-width="1.15" opacity="0.42" />
+      <path data-graph-path d="M210 296 L 256 332" stroke-width="1.15" opacity="0.42" />
+
+      <path data-graph-path d="M286 254 L 304 294" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M286 254 L 344 210" stroke-width="1.2" opacity="0.45" />
+      <path data-graph-path d="M304 294 L 342 314" stroke-width="1.1" opacity="0.4" />
+
+      <path data-graph-path d="M286 166 L 304 126" stroke-width="1.2" opacity="0.5" />
+      <path data-graph-path d="M286 166 L 344 210" stroke-width="1.2" opacity="0.45" />
+      <path data-graph-path d="M304 126 L 342 106" stroke-width="1.1" opacity="0.4" />
+
+      <!-- Cross-Bracing Chords -->
+      <path data-graph-path d="M134 166 L 286 166" stroke-width="1" stroke-dasharray="3 4" opacity="0.28" />
+      <path data-graph-path d="M134 254 L 286 254" stroke-width="1" stroke-dasharray="3 4" opacity="0.28" />
+      <path data-graph-path d="M76 210 L 46 210" stroke-width="1.1" opacity="0.38" />
+      <path data-graph-path d="M344 210 L 374 210" stroke-width="1.1" opacity="0.38" />
     </g>
 
     <!-- Central Pulse Wave -->
     <circle
       data-graph-pulse
-      cx="205"
-      cy="195"
+      cx="210"
+      cy="210"
       r="28"
       stroke="#3155D9"
       stroke-width="1.5"
       opacity="0"
     />
 
-    <!-- Outer Structural Rings (Accenting Key Turkish Diacritic & Anchor Points) -->
+    <!-- Structural Rings on Key Hub & Cluster Nodes -->
     <g fill="#F5F4EF" stroke="#3155D9" stroke-width="1.5">
-      <!-- Core Terminal Ring -->
-      <circle data-graph-ring cx="205" cy="195" r="18" />
-      <!-- Breve (˘) Left & Right Crown Rings ('Ü' / 'Ö' / 'Ğ' Dual-Dot Heritage) -->
-      <circle data-graph-ring cx="170" cy="68" r="11" />
-      <circle data-graph-ring cx="250" cy="68" r="11" />
-      <!-- Cedilla (¸) Base Anchor Ring -->
-      <circle data-graph-ring cx="210" cy="298" r="13" />
+      <circle data-graph-ring cx="210" cy="210" r="18" />
+      <circle data-graph-ring cx="210" cy="124" r="10" />
+      <circle data-graph-ring cx="134" cy="166" r="10" />
+      <circle data-graph-ring cx="134" cy="254" r="10" />
+      <circle data-graph-ring cx="210" cy="296" r="10" />
+      <circle data-graph-ring cx="286" cy="254" r="10" />
+      <circle data-graph-ring cx="286" cy="166" r="10" />
     </g>
 
-    <!-- Graph Nodes (Calligraphic Inflection & Diacritic Points) -->
+    <!-- Nodes (27 Total: 1 Hub, 6 Ringed Clusters, 8 Perimeter, 12 Outer Notes) -->
     <g fill="#3155D9">
-      <!-- Core Focal Point -->
-      <circle data-graph-node cx="205" cy="195" r="8" />
-      
-      <!-- 'Ğ' Breve / 'Ü' & 'Ö' Twin Dots -->
-      <circle data-graph-node cx="170" cy="68" r="5" />
-      <circle data-graph-node cx="250" cy="68" r="5" />
-      
-      <!-- 'İ' (Dotted I) High Ascender Point -->
-      <circle data-graph-node cx="210" cy="44" r="4" />
+      <!-- Central Hub -->
+      <circle data-graph-node cx="210" cy="210" r="8" />
 
-      <!-- Primary Curve Inflection Nodes -->
-      <circle data-graph-node cx="285" cy="115" r="6" />
-      <circle data-graph-node cx="115" cy="205" r="7" />
-      <circle data-graph-node cx="290" cy="265" r="6" />
-      <circle data-graph-node cx="255" cy="195" r="5" />
+      <!-- Primary Ringed Cluster Nodes -->
+      <circle data-graph-node cx="210" cy="124" r="5" />
+      <circle data-graph-node cx="134" cy="166" r="5" />
+      <circle data-graph-node cx="134" cy="254" r="5" />
+      <circle data-graph-node cx="210" cy="296" r="5" />
+      <circle data-graph-node cx="286" cy="254" r="5" />
+      <circle data-graph-node cx="286" cy="166" r="5" />
 
-      <!-- 'Ç' / 'Ş' Cedilla Nodes -->
-      <circle data-graph-node cx="210" cy="298" r="6" />
-      <circle data-graph-node cx="212" cy="356" r="4.5" />
+      <!-- Secondary Perimeter Nodes -->
+      <circle data-graph-node cx="210" cy="78" r="4.5" />
+      <circle data-graph-node cx="116" cy="126" r="4.5" />
+      <circle data-graph-node cx="76" cy="210" r="4.8" />
+      <circle data-graph-node cx="116" cy="294" r="4.5" />
+      <circle data-graph-node cx="210" cy="342" r="4.5" />
+      <circle data-graph-node cx="304" cy="294" r="4.5" />
+      <circle data-graph-node cx="344" cy="210" r="4.8" />
+      <circle data-graph-node cx="304" cy="126" r="4.5" />
+
+      <!-- Outer Satellite Note Nodes -->
+      <circle data-graph-node cx="164" cy="88" r="3.5" />
+      <circle data-graph-node cx="256" cy="88" r="3.5" />
+      <circle data-graph-node cx="78" cy="106" r="3.5" />
+      <circle data-graph-node cx="46" cy="210" r="3.5" />
+      <circle data-graph-node cx="78" cy="314" r="3.5" />
+      <circle data-graph-node cx="164" cy="332" r="3.5" />
+      <circle data-graph-node cx="256" cy="332" r="3.5" />
+      <circle data-graph-node cx="342" cy="314" r="3.5" />
+      <circle data-graph-node cx="374" cy="210" r="3.5" />
+      <circle data-graph-node cx="342" cy="106" r="3.5" />
+      <circle data-graph-node cx="172" cy="146" r="3.2" />
+      <circle data-graph-node cx="248" cy="274" r="3.2" />
     </g>
 
-    <!-- Inner Core Bullseye (Matching Original Style) -->
-    <circle cx="205" cy="195" r="4" fill="#F5F4EF" />
-    <circle cx="205" cy="195" r="2" fill="#3155D9" />
+    <!-- Subtle Inner Connectors to Extra Micro-Nodes -->
+    <g stroke="#3155D9" stroke-width="1" opacity="0.35">
+      <path data-graph-path d="M210 210 L 172 146" />
+      <path data-graph-path d="M210 210 L 248 274" />
+    </g>
+
+    <!-- Core Bullseye -->
+    <circle cx="210" cy="210" r="4" fill="#F5F4EF" />
+    <circle cx="210" cy="210" r="2" fill="#3155D9" />
   </svg>
 </template>
