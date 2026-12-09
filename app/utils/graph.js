@@ -1,3 +1,5 @@
+import { parse as parsePion, serialize as serializePion } from '~/utils/pion'
+
 export const NODE_TYPES = ['Concept', 'Resource', 'Question', 'Task']
 
 export const NODE_TYPE_META = {
@@ -46,6 +48,19 @@ function asCoordinate(value, fallback) {
 function asDate(value, fallback) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? fallback : date.toISOString()
+}
+
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+
+/**
+ * Normalize a user-supplied hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA).
+ * Returns a lowercase hex string, or null when the value is not a valid color.
+ */
+export function normalizeHexColor(value) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!HEX_COLOR_RE.test(trimmed)) return null
+  return trimmed.toLowerCase()
 }
 
 function newId(value) {
@@ -232,6 +247,7 @@ export function normalizeGraph(input, { slug: forcedSlug } = {}) {
       title: asString(rawNode.title ?? rawNode.name, '').trim() || `Untitled node ${id}`,
       description: asString(rawNode.description ?? rawNode.body ?? ''),
       type: NODE_TYPES.includes(rawNode.type) ? rawNode.type : 'Concept',
+      color: normalizeHexColor(rawNode.color),
       x: hasX ? asCoordinate(rawNode.x, fallbackX) : fallbackX,
       y: hasY ? asCoordinate(rawNode.y, fallbackY) : fallbackY,
     })
@@ -350,12 +366,23 @@ export function buildDisintegrationGraph(graph, rootId, options = {}) {
 }
 
 export function parseGraphFile(contents) {
+  const text = String(contents ?? '')
+  const trimmed = text.trim()
   let raw
 
-  try {
-    raw = JSON.parse(contents)
-  } catch {
-    throw new Error('This file is not valid JSON.')
+  // Legacy .fl files were JSON; current .fl files are PION.
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      raw = JSON.parse(text)
+    } catch {
+      throw new Error('This file is not valid JSON.')
+    }
+  } else {
+    try {
+      raw = parsePion(text)
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : 'This file is not valid PION.')
+    }
   }
 
   return normalizeGraph(raw)
@@ -377,6 +404,7 @@ export function serializeGraph(graph) {
       title: node.title,
       description: node.description ?? '',
       type: node.type,
+      color: normalizeHexColor(node.color),
       x: Math.round(node.x * 100) / 100,
       y: Math.round(node.y * 100) / 100,
     })),
@@ -392,8 +420,8 @@ export function serializeGraph(graph) {
 export function downloadGraphFile(graph) {
   if (typeof document === 'undefined') return
 
-  const contents = JSON.stringify(serializeGraph(graph), null, 2)
-  const blob = new Blob([contents], { type: 'application/json;charset=utf-8' })
+  const contents = serializePion(serializeGraph(graph))
+  const blob = new Blob([contents], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
 

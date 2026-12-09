@@ -216,354 +216,400 @@ function confirmDelete() {
 </script>
 
 <template>
-  <ClientOnly>
-    <section class="min-h-screen bg-[#0c0c0d] geist-400 text-[#F5F4EF]" @dragover.prevent @drop.prevent="onDrop">
-      <main class="mx-auto w-full max-w-7xl px-5 pb-24 pt-7 md:px-8 md:pt-9">
-        <input ref="fileInput" type="file" accept=".fl,application/json,.json" class="hidden" @change="onFileChange" />
+ <ClientOnly>
+  <section
+    class="min-h-screen bg-[#0c0c0d] geist-400 text-[#F5F4EF]"
+    @dragover.prevent
+    @drop.prevent="onDrop"
+  >
+<main class="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 md:px-8 md:pt-14">
+  <input
+    ref="fileInput"
+    type="file"
+    accept=".fl,.pion,.json,application/json,text/plain"
+    class="hidden"
+    @change="onFileChange"
+  />
 
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
+  <!-- 1. Hero Intro: Greeting -> Quote -> Account Status -->
+  <header class="max-w-2xl">
+    <h1 class="text-5xl font-semibold leading-none tracking-[-0.04em] text-white sm:text-6xl">
+      {{ greeting }}
+    </h1>
 
-            <button v-if="isCloud" type="button" :disabled="cloudStatus === 'syncing'" @click="syncNow"
-              class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 py-1 text-[10px] text-white/45 transition-colors hover:border-white/[0.16] hover:text-white disabled:cursor-wait disabled:opacity-60"
-              :title="cloudError || 'Sync your graphs now'">
-              <span class="h-1.5 w-1.5 rounded-full" :class="syncTone"></span>
-              {{ syncLabel }}
-            </button>
-          </div>
+    <p class="mt-3.5 text-[15px] italic leading-relaxed text-white/50">
+      “{{ quote || 'A thought mapped is a thought set free.' }}”
+    </p>
 
-          <div class="flex items-center gap-2">
-            <button @click="startImport" :disabled="importing"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.025] px-3 py-2 text-[11.5px] font-medium text-white/55 transition-colors hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white disabled:cursor-wait disabled:opacity-50">
-              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2" />
-              </svg>
-              <span class="hidden sm:inline">{{ importing ? 'Importing…' : 'Import .fl' }}</span>
-            </button>
+    <div class="mt-4 flex flex-wrap items-center gap-2.5 text-[11.5px] text-white/35">
+      <button
+        v-if="isCloud"
+        type="button"
+        :disabled="cloudStatus === 'syncing'"
+        @click="syncNow"
+        :title="cloudError || 'Sync now'"
+        class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 py-0.5 text-[10.5px] text-white/55 transition-colors hover:border-white/[0.16] hover:text-white disabled:cursor-wait disabled:opacity-60"
+      >
+        <span class="h-1.5 w-1.5 rounded-full" :class="syncTone"></span>
+        {{ syncLabel }}
+      </button>
+      <!-- <span
+        v-else-if="isLocal"
+        class="rounded-full border border-white/[0.07] bg-white/[0.02] px-2.5 py-0.5 text-[10.5px] text-white/45"
+      >
+        Local storage
+      </span>
+      <NuxtLink
+        v-else
+        to="/login?redirect=/dashboard"
+        class="rounded-full border border-[#6D86FF]/25 bg-[#6D86FF]/10 px-2.5 py-0.5 text-[10.5px] text-[#8CA4FF] transition-colors hover:text-white"
+      >
+        Sign in to sync
+      </NuxtLink>
 
-            <button @click="openCreate"
-              class="inline-flex items-center gap-1.5 rounded-lg bg-[#3155D9] px-3.5 py-2 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8]">
-              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m-7-7h14" />
-              </svg>
-              New graph
-            </button>
-          </div>
-        </div>
+      <span v-if="isCloud">· {{ signedInEmail }}</span> -->
+    </div>
+  </header>
 
-        <div class="mt-8 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h1 class="mt-2 text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-none tracking-[-0.05em] text-white">
-              {{ greeting }}
-            </h1>
-            <p v-if="isCloud" class="mt-4 max-w-lg text-[13px] leading-relaxed text-white/40">
-              Signed in as <span class="font-medium text-white/65">{{ signedInEmail }}</span>.
-              Changes sync quietly to your account and stay saved in this browser.
-            </p>
-            <p v-else-if="isLocal" class="mt-4 max-w-lg text-[13px] leading-relaxed text-white/40">
-              Local account for <span class="font-medium text-white/65">{{ displayName }}</span>.
-              Everything is stored in this browser only. Export a
-              <span class="font-medium text-white/65">.fl</span> file to take a graph with you.
-            </p>
-            <p v-else class="mt-4 max-w-lg text-[13px] leading-relaxed text-white/40">
-              Set up an account to continue. Open a graph, start a new one, or carry one between
-              machines with a <span class="font-medium text-white/65">.fl</span> file.
-              <NuxtLink to="/login?redirect=/dashboard" class="text-[#8CA4FF] transition-colors hover:text-white">Sign
-                in</NuxtLink>.
-            </p>
-          </div>
+  <!-- 2. Workspace Toolbar: Search | Graph Count + Actions -->
+  <div class="mt-9 flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+    <div class="relative w-full sm:max-w-xs">
+      <svg
+        class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+          d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
+        />
+      </svg>
+      <input
+        v-model="searchQuery"
+        type="search"
+        placeholder="Search graphs…"
+        class="w-full rounded-lg border border-white/[0.07] bg-white/[0.02] py-1.5 pl-8 pr-3 text-[12px] text-white/85 outline-none transition-colors placeholder:text-white/25 focus:border-[#6D86FF]/60"
+      />
+    </div>
 
-          <div class="flex items-stretch gap-3">
-            <div class="min-w-[92px] rounded-lg flex justify-center gap-2 px-4 py-3">
-              <p class="text-[20px] font-semibold leading-none tracking-tight text-white tabular-nums">
-                {{ graphs.length }}
-              </p>
-              <p class="mt-2 text-[9px] font-medium uppercase tracking-[0.16em] text-white/35">
-                Graphs
-              </p>
-            </div>
+    <div class="flex items-center justify-between gap-4 sm:justify-end">
+      <span class="text-[12px] text-white/40 tabular-nums">
+        <strong class="font-semibold text-white">{{ graphs.length }}</strong>
+        {{ graphs.length === 1 ? 'graph' : 'graphs' }}
+      </span>
 
-            <div class="min-w-[92px] rounded-lg flex justify-center gap-2 px-4 py-3">
-              <p class="text-[20px] font-semibold leading-none tracking-tight text-white tabular-nums">
-                {{ totals.nodes }}
-              </p>
-              <p class="mt-2 text-[9px] font-medium uppercase tracking-[0.16em] text-white/35">
-                Nodes
-              </p>
-            </div>
+      <div class="h-4 w-px bg-white/[0.07]"></div>
 
-            <div class="min-w-[92px] rounded-lg flex justify-center gap-2 px-4 py-3">
-              <p class="text-[20px] font-semibold leading-none tracking-tight text-white tabular-nums">
-                {{ totals.links }}
-              </p>
-              <p class="mt-2 text-[9px] font-medium uppercase tracking-[0.16em] text-white/35">
-                Links
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div class="relative mt-9 max-w-md">
-          <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/25" fill="none"
-            stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" />
-          </svg>
-          <input v-model="searchQuery" type="search" placeholder="Find a graph by name, slug, or description…"
-            class="w-full rounded-xl bg-white/[0.025] py-2.5 pl-10 pr-3 text-[12.5px] text-white/80 outline-none transition-colors placeholder:text-white/25 focus:border-[#3155D9]" />
-        </div>
-
-        <p v-if="storageError"
-          class="mt-5 rounded-xl border border-red-400/20 bg-red-400/[0.06] px-4 py-3 text-[11.5px] text-red-300/80">
-          {{ storageError }}
-        </p>
-
-        <p v-if="cloudError"
-          class="mt-5 rounded-xl border border-[#F5A623]/25 bg-[#F5A623]/[0.06] px-4 py-3 text-[11.5px] text-[#F5C877]">
-          {{ cloudError }}
-        </p>
-
-        <div v-if="!graphs.length"
-          class="mt-10 rounded-2xl border border-dashed border-white/[0.12] px-6 py-16 text-center">
-          <span
-            class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#3155D9]/30 bg-[#3155D9]/10 text-[#8CA4FF]">
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 5v14m-7-7h14" />
-            </svg>
-          </span>
-          <h2 class="mt-5 text-[17px] font-semibold tracking-tight text-white">No graphs yet</h2>
-          <p class="mx-auto mt-2 max-w-sm text-[12px] leading-relaxed text-white/35">
-            Create a blank graph, or import a <span class="text-white/55">.fl</span> file to restore a
-            flowchart with all of its notes, links, and canvas positions.
-          </p>
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <button @click="openCreate"
-              class="inline-flex items-center gap-1.5 rounded-lg bg-[#3155D9] px-4 py-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8]">
-              New graph
-            </button>
-            <button @click="startImport"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.025] px-4 py-2.5 text-[11.5px] font-medium text-white/55 transition-colors hover:border-white/[0.16] hover:text-white">
-              Import .fl
-            </button>
-          </div>
-        </div>
-
-        <div v-else-if="!filteredGraphs.length"
-          class="mt-10 rounded-2xl border border-dashed border-white/[0.10] px-6 py-14 text-center">
-          <p class="text-[13px] font-medium text-white/55">No graphs match “{{ searchQuery }}”.</p>
-          <button @click="searchQuery = ''" class="mt-2 text-[11.5px] text-[#8CA4FF] hover:text-white">
-            Clear search
-          </button>
-        </div>
-
-        <div v-else class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <article v-for="graph in filteredGraphs" :key="graph.slug"
-            class="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] transition-all hover:border-[#4B6BFF]/40">
-            <NuxtLink :to="`/dashboard/${graph.slug}`" class="block">
-              <!-- Thumbnail Container -->
-              <div class="h-[150px] border-b border-white/[0.06] bg-[#0B0C10]">
-                <GraphThumbnail :nodes="graph.nodes" :connections="graph.connections" />
-              </div>
-
-              <!-- Content Section -->
-              <div class="p-4">
-                <div class="flex items-start justify-between gap-3">
-                  <h2
-                    class="min-w-0 truncate text-[14px] font-semibold tracking-tight text-white/90 group-hover:text-white">
-                    {{ graph.title }}
-                  </h2>
-                  <span
-                    class="mt-0.5 shrink-0 rounded-md border border-white/[0.08] bg-white/[0.02] px-2 py-0.5 font-mono text-[9.5px] text-white/40">
-                    {{ graph.nodes.length }}/{{ graph.connections.length }}
-                  </span>
-                </div>
-
-                <p class="mt-1 truncate text-[10.5px] font-mono text-[#8CA4FF]/70">/dashboard/{{ graph.slug }}</p>
-
-                <p class="mt-2.5 line-clamp-2 min-h-[32px] text-[11px] leading-relaxed text-white/40">
-                  {{ graph.description || 'No description yet.' }}
-                </p>
-
-                <div
-                  class="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-[10px] text-white/30">
-                  <span>{{ graph.nodes.length }} nodes · {{ graph.connections.length }} links</span>
-                  <span>{{ formatDate(graph.updatedAt) }}</span>
-                </div>
-              </div>
-            </NuxtLink>
-
-            <!-- Floating Action Toolbar on Hover -->
-            <div
-              class="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111319]/90 p-1 shadow-xl shadow-black/40 backdrop-blur-md transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
-              <button @click.stop="exportGraph(graph)" title="Export .fl"
-                class="rounded-md p-1.5 text-white/40 transition-colors hover:bg-white/[0.06] hover:text-white">
-                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
-                    d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                </svg>
-              </button>
-              <button @click.stop="duplicate(graph)" title="Duplicate graph"
-                class="rounded-md p-1.5 text-white/40 transition-colors hover:bg-white/[0.06] hover:text-white">
-                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <rect x="8" y="8" width="12" height="12" rx="2" stroke-width="1.75" />
-                  <path stroke-linecap="round" stroke-width="1.75"
-                    d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-                </svg>
-              </button>
-              <button @click.stop="deleteTarget = graph" title="Delete graph"
-                class="rounded-md p-1.5 text-white/40 transition-colors hover:bg-red-500/[0.1] hover:text-red-400">
-                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
-                    d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" />
-                </svg>
-              </button>
-            </div>
-          </article>
-        </div>
-
-        <p class="mt-10 flex items-center gap-2 text-[10.5px] text-white/20">
+      <div class="flex items-center gap-2">
+        <button
+          @click="startImport"
+          :disabled="importing"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-1.5 text-[12px] font-medium text-white/65 transition-colors hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white disabled:cursor-wait disabled:opacity-50"
+        >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-              d="M12 16v-4m0-4h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z" />
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2"
+            />
           </svg>
-          Drop a .fl file anywhere on this page to import it.
-        </p>
-      </main>
+          <span>{{ importing ? 'Importing…' : 'Import' }}</span>
+        </button>
 
-      <!-- Create graph -->
-      <Teleport to="body">
-        <transition enter-active-class="transition duration-150 ease-out" enter-from-class="scale-[0.98] opacity-0"
-          leave-active-class="transition duration-100 ease-in" leave-to-class="scale-[0.98] opacity-0">
-          <div v-if="createOpen" class="fixed inset-0 z-[70] flex items-center justify-center p-4">
-            <!-- Semi-transparent flat dark backdrop -->
-            <div class="absolute inset-0 bg-[#050608]/80" @pointerdown="closeCreate"></div>
+        <button
+          @click="openCreate"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-[#3155D9] px-3.5 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#3E63E8]"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m-7-7h14" />
+          </svg>
+          New graph
+        </button>
+      </div>
+    </div>
+  </div>
 
-            <!-- Modal Box -->
-            <div
-              class="relative w-full max-w-[440px] rounded-2xl border border-white/[0.08] bg-[#111319]/90 p-6 backdrop-blur-md"
-              @pointerdown.stop>
-              <div class="flex items-start gap-4">
-                <div class="min-w-0 flex-1">
-                  <h2 class="text-[18px] font-semibold tracking-[-0.02em] text-white">Start a fresh canvas</h2>
-                  <p class="mt-1 text-[12px] leading-relaxed text-white/45">
-                    Give it a name and a slug. You can add nodes and links right after.
-                  </p>
-                </div>
-              </div>
+  <!-- Alerts -->
+  <p
+    v-if="storageError"
+    class="mt-5 rounded-xl border border-red-400/20 bg-red-400/[0.06] px-4 py-2.5 text-[11.5px] text-red-300/85"
+  >
+    {{ storageError }}
+  </p>
+  <p
+    v-if="cloudError"
+    class="mt-5 rounded-xl border border-[#F5A623]/25 bg-[#F5A623]/[0.06] px-4 py-2.5 text-[11.5px] text-[#F5C877]"
+  >
+    {{ cloudError }}
+  </p>
 
-              <!-- Form Fields -->
-              <form class="mt-5 space-y-4" @submit.prevent="submitCreate">
-                <div>
-                  <label class="mb-1.5 block text-[11px] font-medium text-white/60">Name</label>
-                  <input ref="titleInput" v-model="form.title" maxlength="80" placeholder="e.g. Systems thinking"
-                    class="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-[12.5px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#4B6BFF]/60 focus:bg-white/[0.05]" />
-                </div>
+  <!-- 3. Graph Grid / Empty States -->
+  <div
+    v-if="!graphs.length"
+    class="mt-10 rounded-2xl border border-dashed border-white/[0.1] px-6 py-14 text-center"
+  >
+    <h2 class="text-[16px] font-semibold text-white">No graphs yet</h2>
+    <p class="mx-auto mt-1.5 max-w-xs text-[12px] text-white/40">
+      Start a new canvas or drop a <span class="font-mono text-white/60">.fl</span> file anywhere to import.
+    </p>
+    <div class="mt-5 flex items-center justify-center gap-2">
+      <button
+        @click="openCreate"
+        class="rounded-lg bg-[#3155D9] px-3.5 py-2 text-[12px] font-medium text-white transition-colors hover:bg-[#3E63E8]"
+      >
+        New graph
+      </button>
+      <button
+        @click="startImport"
+        class="rounded-lg border border-white/[0.09] bg-white/[0.025] px-3.5 py-2 text-[12px] font-medium text-white/60 transition-colors hover:text-white"
+      >
+        Import .fl
+      </button>
+    </div>
+  </div>
 
-                <div>
-                  <label class="mb-1.5 block text-[11px] font-medium text-white/60">Slug</label>
-                  <div
-                    class="flex items-stretch overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03] transition-colors focus-within:border-[#4B6BFF]/60 focus-within:bg-white/[0.05]">
-                    <span
-                      class="flex shrink-0 items-center border-r border-white/[0.06] px-3 font-mono text-[11px] text-white/35">
-                      /dashboard/
-                    </span>
-                    <input v-model="form.slug" maxlength="64" placeholder="systems-thinking"
-                      @input="form.slugTouched = true"
-                      class="min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[12px] text-white outline-none placeholder:text-white/20" />
-                  </div>
-                  <p class="mt-1.5 truncate text-[10.5px] text-white/40">
-                    Opens at <span class="font-mono text-white/70">/dashboard/{{ slugPreview }}</span>
-                    <span v-if="graphs.some((graph) => graph.slug === slugPreview)" class="text-amber-400/80">
-                      · name already used, a number will be added
-                    </span>
-                  </p>
-                </div>
+  <div
+    v-else-if="!filteredGraphs.length"
+    class="mt-10 rounded-2xl border border-dashed border-white/[0.08] px-6 py-12 text-center"
+  >
+    <p class="text-[12.5px] text-white/55">No graphs match “{{ searchQuery }}”.</p>
+    <button @click="searchQuery = ''" class="mt-2 text-[11.5px] text-[#8CA4FF] hover:text-white">
+      Clear search
+    </button>
+  </div>
 
-                <div>
-                  <label class="mb-1.5 block text-[11px] font-medium text-white/60">
-                    Description <span class="font-normal text-white/30">(optional)</span>
-                  </label>
-                  <textarea v-model="form.description" rows="2" maxlength="240" placeholder="What is this graph for?"
-                    class="w-full resize-none rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#4B6BFF]/60 focus:bg-white/[0.05]"></textarea>
-                </div>
+  <div v-else class="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <article
+      v-for="graph in filteredGraphs"
+      :key="graph.slug"
+      class="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#111113] transition-colors hover:border-[#6D86FF]/40"
+    >
+      <NuxtLink :to="`/dashboard/${graph.slug}`" class="block">
+        <div class="h-[136px] border-b border-white/[0.06] bg-[#0b0b0c]">
+          <GraphThumbnail :nodes="graph.nodes" :connections="graph.connections" />
+        </div>
 
-                <p v-if="formError" class="text-[11.5px] text-red-400">{{ formError }}</p>
-
-                <div class="mt-6 flex justify-end gap-2 pt-2">
-                  <button type="button" @click="closeCreate"
-                    class="rounded-lg border border-white/[0.08] px-3.5 py-1.5 text-[11.5px] font-medium text-white/50 transition-colors hover:bg-white/[0.04] hover:text-white">
-                    Cancel
-                  </button>
-                  <button type="submit" :disabled="!canCreate || creating"
-                    class="rounded-lg bg-[#4B6BFF] px-4 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#5B78FF] disabled:cursor-not-allowed disabled:opacity-40">
-                    {{ creating ? 'Creating…' : 'Create graph' }}
-                  </button>
-                </div>
-              </form>
-            </div>
+        <div class="p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="truncate text-[13.5px] font-semibold text-white/90 group-hover:text-white">
+              {{ graph.title }}
+            </h2>
+            <span class="shrink-0 font-mono text-[10px] text-white/35 tabular-nums">
+              {{ graph.nodes.length }}n · {{ graph.connections.length }}l
+            </span>
           </div>
-        </transition>
-      </Teleport>
-      <!-- Delete graph -->
-      <Teleport to="body">
-        <transition enter-active-class="transition duration-150 ease-out" enter-from-class="scale-[0.98] opacity-0"
-          leave-active-class="transition duration-100 ease-in" leave-to-class="scale-[0.98] opacity-0">
-          <div v-if="deleteTarget" class="fixed inset-0 z-[75] flex items-center justify-center p-4">
-            <!-- Semi-transparent flat dark backdrop -->
-            <div class="absolute inset-0 bg-[#050608]/80 backdrop-blur-sm" @pointerdown="deleteTarget = null"></div>
 
-            <!-- Modal Box -->
-            <div
-              class="relative w-full max-w-[420px] rounded-2xl border border-white/[0.08] bg-[#111319]/90 p-6 backdrop-blur-md"
-              @pointerdown.stop>
-              <div class="flex items-start gap-4">
-                <span
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/20 bg-red-500/[0.08] text-red-400">
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
-                      d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" />
-                  </svg>
-                </span>
+          <p class="mt-1 line-clamp-1 text-[11.5px] text-white/40">
+            {{ graph.description || 'No description' }}
+          </p>
 
-                <div class="min-w-0 flex-1">
-                  <h2 class="text-[18px] font-semibold tracking-[-0.02em] text-white">Delete this graph?</h2>
-                  <p class="mt-1.5 text-[12px] leading-relaxed text-white/45">
-                    <span class="font-medium text-white/80">“{{ deleteTarget.title }}”</span>
-                    and all of its nodes, links, and saved canvas positions will be removed from
-                    {{ isCloud ? 'this device and your synced account' : 'this browser' }}. This
-                    cannot be undone.
-                  </p>
-                </div>
+          <div class="mt-3 flex items-center justify-between text-[10.5px] text-white/30">
+            <span class="truncate font-mono">/{{ graph.slug }}</span>
+            <span class="shrink-0">{{ formatDate(graph.updatedAt) }}</span>
+          </div>
+        </div>
+      </NuxtLink>
+
+      <!-- Hover Actions -->
+      <div
+        class="absolute right-2.5 top-2.5 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#111113]/90 p-0.5 backdrop-blur-md transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+      >
+        <button
+          @click.stop="exportGraph(graph)"
+          title="Export .fl"
+          class="rounded-md p-1.5 text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+            />
+          </svg>
+        </button>
+        <button
+          @click.stop="duplicate(graph)"
+          title="Duplicate"
+          class="rounded-md p-1.5 text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <rect x="8" y="8" width="12" height="12" rx="2" stroke-width="1.8" />
+            <path stroke-linecap="round" stroke-width="1.8" d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          </svg>
+        </button>
+        <button
+          @click.stop="deleteTarget = graph"
+          title="Delete"
+          class="rounded-md p-1.5 text-white/45 transition-colors hover:bg-red-500/15 hover:text-red-400"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"
+            />
+          </svg>
+        </button>
+      </div>
+    </article>
+  </div>
+
+  <p class="mt-8 text-[11px] text-white/25">
+    Tip: Drag and drop a <span class="font-mono">.fl</span> file anywhere to import.
+  </p>
+</main>
+
+    <!-- Create Graph Modal -->
+    <Teleport to="body">
+      <transition
+        enter-active-class="transition duration-150 ease-out"
+        enter-from-class="scale-[0.98] opacity-0"
+        leave-active-class="transition duration-100 ease-in"
+        leave-to-class="scale-[0.98] opacity-0"
+      >
+        <div v-if="createOpen" class="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" @pointerdown="closeCreate"></div>
+
+          <div
+            class="relative w-full max-w-[420px] rounded-2xl border border-white/[0.08] bg-[#111113] p-5 shadow-2xl"
+            @pointerdown.stop
+          >
+            <h2 class="text-[16px] font-semibold text-white">New graph</h2>
+            <p class="mt-0.5 text-[11.5px] text-white/40">Create a canvas and start adding nodes.</p>
+
+            <form class="mt-4 space-y-3.5" @submit.prevent="submitCreate">
+              <div>
+                <label class="mb-1 block text-[11px] font-medium text-white/60">Name</label>
+                <input
+                  ref="titleInput"
+                  v-model="form.title"
+                  maxlength="80"
+                  placeholder="Systems thinking"
+                  class="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#6D86FF]/60"
+                />
               </div>
 
-              <div class="mt-6 flex justify-end gap-2">
-                <button @click="deleteTarget = null"
-                  class="rounded-lg border border-white/[0.08] px-3.5 py-1.5 text-[11.5px] font-medium text-white/50 transition-colors hover:bg-white/[0.04] hover:text-white">
+              <div>
+                <label class="mb-1 block text-[11px] font-medium text-white/60">Slug</label>
+                <div class="flex overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.03] focus-within:border-[#6D86FF]/60">
+                  <span class="flex items-center border-r border-white/[0.06] px-2.5 font-mono text-[11px] text-white/30">
+                    /dashboard/
+                  </span>
+                  <input
+                    v-model="form.slug"
+                    maxlength="64"
+                    placeholder="systems-thinking"
+                    @input="form.slugTouched = true"
+                    class="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-[12px] text-white outline-none placeholder:text-white/20"
+                  />
+                </div>
+                <p class="mt-1 truncate text-[10.5px] text-white/35">
+                  <span class="font-mono text-white/60">/dashboard/{{ slugPreview }}</span>
+                  <span v-if="graphs.some((graph) => graph.slug === slugPreview)" class="text-amber-400/80">
+                    · will auto-increment
+                  </span>
+                </p>
+              </div>
+
+              <div>
+                <label class="mb-1 block text-[11px] font-medium text-white/60">
+                  Description <span class="text-white/25">(optional)</span>
+                </label>
+                <textarea
+                  v-model="form.description"
+                  rows="2"
+                  maxlength="240"
+                  placeholder="Short note about this map…"
+                  class="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#6D86FF]/60"
+                ></textarea>
+              </div>
+
+              <p v-if="formError" class="text-[11.5px] text-red-400">{{ formError }}</p>
+
+              <div class="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  @click="closeCreate"
+                  class="rounded-lg border border-white/[0.08] px-3 py-1.5 text-[11.5px] text-white/55 transition-colors hover:bg-white/[0.04] hover:text-white"
+                >
                   Cancel
                 </button>
-                <button @click="confirmDelete"
-                  class="rounded-lg bg-red-500/85 px-3.5 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-red-500">
-                  Delete graph
+                <button
+                  type="submit"
+                  :disabled="!canCreate || creating"
+                  class="rounded-lg bg-[#3155D9] px-3.5 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {{ creating ? 'Creating…' : 'Create' }}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      </transition>
+    </Teleport>
+
+    <!-- Delete Graph Modal -->
+    <Teleport to="body">
+      <transition
+        enter-active-class="transition duration-150 ease-out"
+        enter-from-class="scale-[0.98] opacity-0"
+        leave-active-class="transition duration-100 ease-in"
+        leave-to-class="scale-[0.98] opacity-0"
+      >
+        <div v-if="deleteTarget" class="fixed inset-0 z-[75] flex items-center justify-center p-4">
+          <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" @pointerdown="deleteTarget = null"></div>
+
+          <div
+            class="relative w-full max-w-[390px] rounded-2xl border border-white/[0.08] bg-[#111113] p-5 shadow-2xl"
+            @pointerdown.stop
+          >
+            <h2 class="text-[16px] font-semibold text-white">Delete graph?</h2>
+            <p class="mt-1.5 text-[12px] leading-relaxed text-white/45">
+              Remove <span class="font-medium text-white/80">“{{ deleteTarget.title }}”</span> and all its nodes and links? This cannot be undone.
+            </p>
+
+            <div class="mt-5 flex justify-end gap-2">
+              <button
+                @click="deleteTarget = null"
+                class="rounded-lg border border-white/[0.08] px-3 py-1.5 text-[11.5px] text-white/55 transition-colors hover:bg-white/[0.04] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                @click="confirmDelete"
+                class="rounded-lg bg-red-500/85 px-3.5 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-red-500"
+              >
+                Delete
+              </button>
             </div>
           </div>
-        </transition>
-      </Teleport>
-      <!-- Toast -->
-      <Teleport to="body">
-        <transition enter-active-class="transition duration-200 ease-out" enter-from-class="translate-y-2 opacity-0"
-          leave-active-class="transition duration-150 ease-in" leave-to-class="translate-y-2 opacity-0">
-          <div v-if="toast"
-            class="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/[0.09] bg-[#1A1F2B]/95 px-4 py-2.5 text-[11px] text-white/70 shadow-2xl shadow-black/40 backdrop-blur-xl">
-            <svg class="h-3.5 w-3.5 text-[#6D86FF]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            {{ toast }}
-          </div>
-        </transition>
-      </Teleport>
-    </section>
-  </ClientOnly>
+        </div>
+      </transition>
+    </Teleport>
+
+    <!-- Toast -->
+    <Teleport to="body">
+      <transition
+        enter-active-class="transition duration-200 ease-out"
+        enter-from-class="translate-y-2 opacity-0"
+        leave-active-class="transition duration-150 ease-in"
+        leave-to-class="translate-y-2 opacity-0"
+      >
+        <div
+          v-if="toast"
+          class="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/[0.09] bg-[#18181C]/95 px-4 py-2 text-[11.5px] text-white/80 shadow-2xl backdrop-blur-xl"
+        >
+          <span class="h-1.5 w-1.5 rounded-full bg-[#6D86FF]"></span>
+          {{ toast }}
+        </div>
+      </transition>
+    </Teleport>
+  </section>
+</ClientOnly>
 </template>

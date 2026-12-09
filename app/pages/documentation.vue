@@ -148,7 +148,7 @@ const helps = [
         <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <article v-for="item in nodeTypes" :key="item.name" class="border border-neutral-300 bg-white/40 p-5">
             <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: item.color }"></span>
+              <TypeGlyph :type="item.name" :color="item.color" class="h-3 w-3" />
               <h3 class="text-base geist-500 tracking-tight text-[#17191F]">{{ item.name }}</h3>
             </div>
             <p class="mt-2 text-sm leading-relaxed text-neutral-600 geist-400">{{ item.detail }}</p>

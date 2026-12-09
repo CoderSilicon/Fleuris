@@ -6,7 +6,6 @@ import {
     ArrowLeftRight,
     ArrowRight,
     Check,
-    ChevronRight,
     CornerDownRight,
     FileDown,
     GitFork,
@@ -22,6 +21,7 @@ import {
     downloadGraphFile,
     NODE_TYPE_META as TYPE_META,
     NODE_TYPES,
+    normalizeHexColor,
     slugify,
     uniqueSlug,
     wouldCreateTopicCycle,
@@ -47,7 +47,6 @@ useHead(() => ({
 
 const NODE_W = 192
 const NODE_H = 66
-const NODE_RADIUS = 13
 
 const nodeTypes = NODE_TYPES
 
@@ -113,7 +112,7 @@ const selectedNodeId = ref(null)
 const selectedNodeIds = ref([])
 const detailsNodeId = ref(null)
 const isEditingDetails = ref(false)
-const editDraft = reactive({ title: '', description: '', type: 'Concept' })
+const editDraft = reactive({ title: '', description: '', type: 'Concept', color: '' })
 
 const searchQuery = ref('')
 const canvasRef = ref(null)
@@ -236,6 +235,11 @@ function nextEdgeId() {
 
 function typeColor(type) {
     return TYPE_META[type]?.color || TYPE_META.Concept.color
+}
+
+// A node's accent: the user's custom hex color, or the type's default.
+function nodeAccent(node) {
+    return node?.color || typeColor(node?.type)
 }
 
 function truncate(text, max = 20) {
@@ -376,9 +380,11 @@ function facingSide(from, to) {
 }
 
 function rectanglePort(node, side, slide = 0) {
-    const halfW = NODE_W / 2
-    const halfH = NODE_H / 2
-    const inset = NODE_RADIUS + 5
+    // Edges anchor just outside the visible card bounds.
+    const geom = nodeLabelGeom(node)
+    const halfW = geom.box.width / 2 + 4
+    const halfH = geom.box.height / 2 + 4
+    const inset = 4
 
     if (side === 'right') {
         return { x: node.x + halfW, y: node.y + clamp(slide, -halfH + inset, halfH - inset), nx: 1, ny: 0 }
@@ -418,8 +424,8 @@ function arrowPoints(end, control) {
     const length = Math.hypot(dx, dy) || 1
     const ux = dx / length
     const uy = dy / length
-    const size = 11
-    const halfWidth = 4.4
+    const size = 7
+    const halfWidth = 2.6
     const baseX = end.x - ux * size
     const baseY = end.y - uy * size
     const px = -uy
@@ -452,9 +458,11 @@ const renderedConnections = computed(() => {
                 id: edge.id,
                 path: curve.path,
                 arrow: edge.kind === 'topic' ? arrowPoints(curve.end, curve.c2) : null,
-                color: active ? '#6D86FF' : edge.kind === 'topic' ? '#3D4760' : '#333B4D',
-                width: active ? 2.4 : edge.kind === 'topic' ? 2 : 1.6,
-                opacity: active ? 1 : focusNodeId.value != null ? 0.42 : 0.82,
+                // Topic edges inherit the source node's accent at low intensity;
+                // related edges stay neutral and dashed. Focused edges pop.
+                color: active ? '#6D86FF' : edge.kind === 'topic' ? nodeAccent(from) : '#4A5468',
+                width: active ? 2 : edge.kind === 'topic' ? 1.4 : 1,
+                opacity: active ? 0.95 : focusNodeId.value != null ? 0.3 : edge.kind === 'topic' ? 0.38 : 0.26,
                 dashed: edge.kind === 'related',
             }
         })
@@ -502,19 +510,105 @@ function isNodeEmphasized(node) {
     return isNodeSelected(node) || isPrimaryNode(node)
 }
 
-function nodeFill(node) {
-    if (isPrimaryNode(node)) return '#1E2639'
-    if (isNodeSelected(node)) return '#1A2131'
-    if (isTopLevelTopic(node)) return '#191F2D'
-    return '#161A23'
+// Estimated rendered width of the node's title text. Used to size the
+// hover pill, the topic underline, and to center the label on the node.
+function labelWidth(node) {
+    const length = Math.min(String(node.title || '').trim().length, 22)
+    return Math.max(28, length * 7.4)
 }
 
-function nodeStroke(node) {
-    if (connecting.sourceId === node.id) return '#F5A623'
-    if (isPrimaryNode(node)) return '#7D93FF'
-    if (isNodeSelected(node)) return '#6379B8'
-    if (isTopLevelTopic(node)) return '#3F4F82'
-    return '#2A3142'
+// Geometry for the node label: glyph + title centered on the node's origin.
+// `pill` hugs the content; `box` is the visible card — the pill inflated by
+// generous mind-map padding.
+function nodeLabelGeom(node) {
+    const w = labelWidth(node)
+    const blockW = 18 + w + 18
+    const x = -blockW / 2
+    const pill = { x, y: -16, width: blockW, height: 32, rx: 10 }
+    return {
+        pill,
+        box: {
+            x: pill.x - 12,
+            y: pill.y - 8,
+            width: pill.width + 24,
+            height: pill.height + 16,
+        },
+        textX: x + 18,
+        lineX: x + 18,
+        lineY: 12,
+        lineW: w,
+    }
+}
+
+// The node's silhouette encodes its type — no icons or dots needed:
+//   Concept  -> calm rounded rectangle
+//   Resource -> chamfered corners (document/slab feel)
+//   Question -> full pill / stadium
+//   Task     -> tight corners with a clipped top-right (ticket feel)
+function nodeBoxPath(node) {
+    const b = nodeLabelGeom(node).box
+    const { x, y, width: w, height: h } = b
+    const right = x + w
+    const bottom = y + h
+
+    const roundedRect = (r) => [
+        `M ${x + r} ${y}`,
+        `H ${right - r}`,
+        `Q ${right} ${y} ${right} ${y + r}`,
+        `V ${bottom - r}`,
+        `Q ${right} ${bottom} ${right - r} ${bottom}`,
+        `H ${x + r}`,
+        `Q ${x} ${bottom} ${x} ${bottom - r}`,
+        `V ${y + r}`,
+        `Q ${x} ${y} ${x + r} ${y}`,
+        'Z',
+    ].join(' ')
+
+    switch (node.type) {
+        case 'Resource': {
+            const c = 9
+            return [
+                `M ${x + c} ${y}`,
+                `L ${right - c} ${y}`,
+                `L ${right} ${y + c}`,
+                `L ${right} ${bottom - c}`,
+                `L ${right - c} ${bottom}`,
+                `L ${x + c} ${bottom}`,
+                `L ${x} ${bottom - c}`,
+                `L ${x} ${y + c}`,
+                'Z',
+            ].join(' ')
+        }
+        case 'Question': {
+            const r = h / 2
+            return [
+                `M ${x + r} ${y}`,
+                `H ${right - r}`,
+                `A ${r} ${r} 0 0 1 ${right - r} ${bottom}`,
+                `H ${x + r}`,
+                `A ${r} ${r} 0 0 1 ${x + r} ${y}`,
+                'Z',
+            ].join(' ')
+        }
+        case 'Task': {
+            const r = 4
+            const c = 10
+            return [
+                `M ${x + r} ${y}`,
+                `H ${right - c}`,
+                `L ${right} ${y + c}`,
+                `V ${bottom - r}`,
+                `Q ${right} ${bottom} ${right - r} ${bottom}`,
+                `H ${x + r}`,
+                `Q ${x} ${bottom} ${x} ${bottom - r}`,
+                `V ${y + r}`,
+                `Q ${x} ${y} ${x + r} ${y}`,
+                'Z',
+            ].join(' ')
+        }
+        default:
+            return roundedRect(12)
+    }
 }
 
 // --- Canvas transform ---------------------------------------------------
@@ -707,6 +801,7 @@ function beginEdit() {
     editDraft.title = node.title
     editDraft.description = node.description
     editDraft.type = node.type
+    editDraft.color = node.color || ''
     isEditingDetails.value = true
     nextTick(() => {
         editTitleRef.value?.focus()
@@ -721,9 +816,15 @@ function cancelEdit() {
 function saveEdit() {
     const node = detailsNode.value
     if (!node) return
+    const color = normalizeHexColor(editDraft.color)
+    if (editDraft.color.trim() && !color) {
+        showToast('Invalid color — use a hex value like #8CA4FF')
+        return
+    }
     node.title = editDraft.title.trim() || 'Untitled node'
     node.description = editDraft.description.trim()
     node.type = editDraft.type
+    node.color = color
     isEditingDetails.value = false
     showToast('Node updated')
 }
@@ -735,6 +836,7 @@ function createNodeAt(point) {
         title: 'Untitled node',
         description: '',
         type: 'Concept',
+        color: null,
         x: point.x,
         y: point.y
     }
@@ -1466,7 +1568,7 @@ onUnmounted(() => {
             <div class="max-w-sm text-center">
                 <h1 class="text-lg font-semibold tracking-tight text-white">Looking for your graph…</h1>
                 <p class="mt-2 text-[12px] leading-relaxed text-white/40">
-                    Checking your synced account for <span class="text-white/65">/dashboard/{{ slug }}</span>.
+                    Checking your account for <span class="text-white/65">/dashboard/{{ slug }}</span>.
                 </p>
             </div>
         </div>
@@ -1484,7 +1586,6 @@ onUnmounted(() => {
                 <h1 class="text-xl font-semibold tracking-tight text-white">Graph not found</h1>
                 <p class="mt-2 text-[12.5px] leading-relaxed text-white/40">
                     There is no graph saved at <span class="text-white/65">/dashboard/{{ slug }}</span>.
-                    It may have been deleted, or the link may be incorrect.
                 </p>
             </div>
             <NuxtLink to="/dashboard"
@@ -1496,117 +1597,160 @@ onUnmounted(() => {
         <section v-else
             class="app-viewport relative flex select-none flex-col overflow-hidden bg-[#0c0c0d] geist-400 text-[#F5F4EF]">
             <!-- Top navigation -->
-            <header class="relative z-30 h-16 shrink-0 border-b border-white/[0.07] bg-[#111113]/90 backdrop-blur-xl">
-                <div class="flex h-full items-center gap-3 px-4 md:px-5">
-                    <NuxtLink to="/"
-                        class="text-[19px] font-semibold tracking-tight text-white transition-opacity hover:opacity-80">
-                        fleur<span class="text-[#6D86FF]">ıs.</span>
-                    </NuxtLink>
+            <header class="relative z-30 h-14 shrink-0 border-b border-[#0c0c0d] bg-[#111113]/75 backdrop-blur-xl">
+                <div class="flex h-full items-center justify-between px-3 md:px-4">
 
-                    <div class="mx-2 hidden h-4 w-px bg-white/[0.08] sm:block"></div>
+                    <!-- Left: Brand, Back & Graph Title -->
+                    <div class="flex min-w-0 items-center gap-2">
 
-                    <NuxtLink to="/dashboard"
-                        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-white/45 transition-colors hover:bg-white/[0.05] hover:text-white"
-                        title="Back to all graphs">
-                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                        </svg>
-                        <span class="hidden sm:inline">All graphs</span>
-                    </NuxtLink>
+                        <NuxtLink to="/dashboard"
+                            class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                                    d="M15 19l-7-7 7-7" />
+                            </svg>
+                            <span
+                                class="pointer-events-none absolute top-full mt-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                All graphs
+                            </span>
+                        </NuxtLink>
 
-                    <span class="hidden max-w-[180px] truncate text-[11.5px] text-white/30 lg:block">{{ graphTitle
-                        }}</span>
+                        <!-- Title + Minimal Sync Dot -->
+                        <div class="flex items-center gap-2 pl-1">
+                            <span class="max-w-[140px] truncate text-[12px] font-medium text-white/50 sm:max-w-[220px]">
+                                {{ graphTitle }}
+                            </span>
 
-                    <div class="ml-auto flex min-w-0 items-center gap-2">
-                        <div class="flex items-center gap-1 p-1">
-                            <button @click="addNodeAtCenter" :class="[toolClass, toolIdleClass]"
-                                title="Add a node at the centre of the canvas (N)">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            <!-- Subtle Sync/Save Status Dot -->
+                            <span v-if="saveState === 'saving' || (isCloud && cloudStatus === 'syncing')"
+                                class="h-1.5 w-1.5 animate-pulse rounded-full bg-[#6D86FF]" title="Syncing..."></span>
+                            <span v-else-if="isCloud && cloudStatus === 'synced'"
+                                class="h-1.5 w-1.5 rounded-full bg-white/20" title="Saved & Synced"></span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Icon Toolbar & Selection Context -->
+                    <div class="flex items-center gap-1.5">
+
+                        <!-- Primary Canvas Tools -->
+                        <div class="flex items-center gap-0.5 p-0.5">
+
+                            <!-- Add Node -->
+                            <button @click="addNodeAtCenter"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                         d="M12 5v14m-7-7h14" />
                                 </svg>
-                                <span class="hidden sm:inline">Add node</span>
+                                <span
+                                    class="pointer-events-none absolute top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Add node <span class="ml-1 text-white/40">N</span>
+                                </span>
                             </button>
 
-                            <button @click="toggleConnect"
-                                :class="[toolClass, connecting.active ? toolActiveClass : toolIdleClass]"
-                                :title="connecting.active ? 'Cancel connecting (C)' : 'Connect two nodes (C)'">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            <!-- Connect -->
+                            <button @click="toggleConnect" :class="[
+                                'group relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+                                connecting.active ? 'bg-[#6D86FF]/20 text-[#8CA4FF]' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'
+                            ]">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                         d="M13.828 10.172a4 4 0 00-5.656 0l-2.343 2.343a4 4 0 105.657 5.657l1.414-1.415m-1.415-8.485l1.415-1.414a4 4 0 115.657 5.657l-2.343 2.343a4 4 0 01-5.657 0" />
                                 </svg>
-                                <span class="hidden sm:inline">Connect</span>
+                                <span
+                                    class="pointer-events-none absolute top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    {{ connecting.active ? 'Cancel connect' : 'Connect' }} <span
+                                        class="ml-1 text-white/40">C</span>
+                                </span>
                             </button>
 
-                            <button @click="autoArrange" :class="[toolClass, toolIdleClass, 'hidden md:flex']"
-                                title="Arrange the graph by main topic">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            <div class="mx-0.5 hidden h-4 w-px bg-white/[0.06] md:block"></div>
+
+                            <!-- Auto Arrange -->
+                            <button @click="autoArrange"
+                                class="group relative hidden h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white md:flex">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                         d="M4 6h16M4 12h16M4 18h16" />
                                 </svg>
-                                Arrange
+                                <span
+                                    class="pointer-events-none absolute top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Auto-arrange
+                                </span>
                             </button>
 
-                            <button @click="fitView" :class="[toolClass, toolIdleClass, 'hidden md:flex']"
-                                title="Fit all nodes in view">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            <!-- Fit View -->
+                            <button @click="fitView"
+                                class="group relative hidden h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white md:flex">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                         d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
                                 </svg>
-                                Fit
+                                <span
+                                    class="pointer-events-none absolute top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Fit to view
+                                </span>
                             </button>
 
-                            <button @click="exportFlowchart" :class="[toolClass, toolIdleClass]"
-                                title="Export this graph as a .fl file">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            <div class="mx-0.5 h-4 w-px bg-white/[0.06]"></div>
+
+                            <!-- Export -->
+                            <button @click="exportFlowchart"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                         d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
                                 </svg>
-                                <span class="hidden sm:inline">Export .fl</span>
+                                <span
+                                    class="pointer-events-none absolute top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Export .fl
+                                </span>
                             </button>
 
-                            <button @click="shortcutsOpen = !shortcutsOpen"
-                                :class="[toolClass, shortcutsOpen ? toolActiveClass : toolIdleClass]"
-                                title="Keyboard shortcuts">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <!-- Shortcuts -->
+                            <button @click="shortcutsOpen = !shortcutsOpen" :class="[
+                                'group relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+                                shortcutsOpen ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/[0.07] hover:text-white'
+                            ]">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
                                         d="M5 8h14M5 12h14M5 16h14M8 5v14m8-14v14M5 5h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" />
                                 </svg>
-                                <span class="hidden sm:inline">Shortcuts</span>
+                                <span
+                                    class="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Shortcuts
+                                </span>
                             </button>
                         </div>
 
-                        <span v-if="saveState === 'saving'"
-                            class="hidden text-[10px] text-white/30 md:block">Saving…</span>
-                        <span v-else-if="isCloud && cloudStatus === 'syncing'"
-                            class="hidden text-[10px] text-[#8CA4FF]/70 md:block">Syncing…</span>
-                        <span v-else-if="isCloud && cloudStatus === 'synced'"
-                            class="hidden text-[10px] text-white/30 md:block">Synced</span>
-
+                        <!-- Contextual Selected Node Pill -->
                         <transition enter-active-class="transition duration-150 ease-out"
-                            enter-from-class="translate-y-1 opacity-0"
-                            leave-active-class="transition duration-100 ease-in"
-                            leave-to-class="translate-y-1 opacity-0">
+                            enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-100 ease-in"
+                            leave-to-class="scale-95 opacity-0">
                             <div v-if="selectedNode"
-                                class="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] py-1 pl-3 pr-1">
-                                <span class="hidden max-w-[120px] truncate text-[11px] text-white/45 lg:block">
-                                    {{ truncate(selectedNode.title, 16) }}
+                                class="flex h-9 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] pl-2.5 pr-1">
+                                <TypeGlyph :type="selectedNode.type" :color="nodeAccent(selectedNode)"
+                                    class="h-2.5 w-2.5" />
+                                <span class="hidden max-w-[100px] truncate text-[11px] text-white/60 lg:block">
+                                    {{ selectedNode.title }}
                                 </span>
-                                <span class="h-1.5 w-1.5 rounded-full"
-                                    :style="{ background: typeColor(selectedNode.type) }"></span>
-                                <button @click="deleteNode(selectedNode.id)" title="Delete selected node"
-                                    class="rounded-lg p-2 text-white/35 transition-colors hover:bg-red-500/10 hover:text-red-400">
+                                <button @click="deleteNode(selectedNode.id)"
+                                    class="group relative flex h-7 w-7 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-red-500/15 hover:text-red-400">
                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
                                             d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                     </svg>
+                                    <span
+                                        class="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-red-400 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                        Delete node
+                                    </span>
                                 </button>
                             </div>
                         </transition>
+
                     </div>
                 </div>
             </header>
-
             <transition enter-active-class="transition duration-150 ease-out"
                 enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
                 leave-to-class="-translate-y-1 opacity-0">
@@ -1646,113 +1790,171 @@ onUnmounted(() => {
             <div class="flex min-h-0 flex-1">
                 <!-- Workspace sidebar -->
                 <aside
-                    class="hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#0c0c0d]/75 transition-[width] duration-200 ease-out lg:flex"
-                    :class="sidebarCollapsed ? 'w-[56px]' : 'w-[268px]'">
+                    class="relative z-20 hidden shrink-0 flex-col border-l border-[#0c0c0d] bg-[#111113]/75 backdrop-blur-xl transition-[width] duration-200 ease-out lg:flex"
+                    :class="sidebarCollapsed ? 'w-[52px]' : 'w-[256px]'">
+
+                    <!-- ==================== COLLAPSED RAIL ==================== -->
                     <template v-if="sidebarCollapsed">
-                        <div class="flex shrink-0 items-center justify-center border-b border-white/[0.07] p-2.5">
-                            <button @click="toggleSidebar" title="Open sidebar (\)" aria-label="Open sidebar"
-                                class="rounded-lg border border-white/[0.06] bg-white/[0.03] p-1.5 text-white/45 transition-colors hover:border-white/[0.16] hover:text-white">
+                        <!-- Top Rail Actions: Expand & Quick Search -->
+                        <div class="flex shrink-0 flex-col items-center gap-1.5 border-b border-white/[0.06] py-2.5">
+                            <button @click="toggleSidebar" aria-label="Expand outline"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/[0.07] hover:text-white">
                                 <PanelLeftOpen class="h-4 w-4" :stroke-width="1.8" />
+                                <span
+                                    class="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Expand outline <span class="ml-1 text-white/40">\</span>
+                                </span>
+                            </button>
+
+                            <button @click="toggleSidebar" aria-label="Search nodes"
+                                class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/[0.07] hover:text-white">
+                                <Search class="h-3.5 w-3.5" :stroke-width="2" />
+                                <span
+                                    class="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                    Find node
+                                </span>
                             </button>
                         </div>
 
-                        <div class="app-scroll flex-1 overflow-y-auto p-1.5" @wheel.stop>
+                        <!-- Meaningful Node Monogram Rail -->
+                        <div class="app-scroll flex-1 space-y-1 overflow-y-auto overflow-x-visible px-1.5 py-2"
+                            @wheel.stop>
                             <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
-                                :title="`${node.title} · ${node.type}`" :aria-label="node.title"
-                                class="flex w-full items-center justify-center rounded-lg py-2 transition-colors"
-                                :class="selectedNodeId === node.id ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'">
-                                <span class="h-2 w-2 shrink-0 rounded-full"
-                                    :style="{ backgroundColor: typeColor(node.type) }"></span>
+                                :aria-label="node.title"
+                                class="group relative flex h-9 w-full items-center justify-center rounded-lg transition-colors"
+                                :class="selectedNodeId === node.id ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'">
+
+                                <!-- Tinted Monogram Pill (Distinguishes nodes instead of identical dots) -->
+                                <span
+                                    class="flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-semibold uppercase tracking-tight transition-transform group-hover:scale-105"
+                                    :style="{
+                                        color: nodeAccent(node),
+                                        borderColor: selectedNodeId === node.id ? nodeAccent(node) : 'rgba(255,255,255,0.08)',
+                                        backgroundColor: 'rgba(255,255,255,0.02)'
+                                    }">
+                                    {{ (node.title || '?').trim().slice(0, 2) }}
+                                </span>
+
+                                <!-- Root Topic Indicator Dot -->
+                                <span v-if="!getMainTopic(node.id)"
+                                    class="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-white/40" />
+
+                                <!-- Rich Hover Flyout Card -->
+                                <div
+                                    class="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 hidden w-48 -translate-y-1/2 rounded-lg border border-white/10 bg-[#18181C] px-2.5 py-2 text-left shadow-2xl group-hover:block">
+                                    <div class="flex items-center gap-1.5">
+                                        <TypeGlyph :type="node.type" :color="nodeAccent(node)" class="h-2 w-2" />
+                                        <p class="truncate text-[11.5px] font-medium text-white">{{ node.title }}</p>
+                                    </div>
+                                    <p class="mt-0.5 truncate text-[10px] text-white/45">
+                                        {{ getMainTopic(node.id) ? `↳ ${getMainTopic(node.id).node.title}` : 'Top-level topic' }}
+                                        · {{ degree(node.id) }} links
+                                    </p>
+                                </div>
                             </button>
 
                             <p v-if="!filteredNodes.length" class="py-6 text-center text-[10px] text-white/25">—</p>
                         </div>
+
+                        <!-- Bottom Node Count -->
+                        <div class="shrink-0 border-t border-white/[0.06] py-2 text-center font-mono text-[10px] text-white/30"
+                            title="Total nodes">
+                            {{ filteredNodes.length }}
+                        </div>
                     </template>
 
+                    <!-- ==================== EXPANDED OUTLINE ==================== -->
                     <template v-else>
-                        <div class="border-b border-white/[0.07] p-4">
-                            <div class="flex items-start justify-between gap-3">
+                        <div class="border-b border-white/[0.06] p-3.5">
+                            <div class="flex items-center justify-between gap-2">
                                 <div class="min-w-0 flex-1">
-                                    <p class="mt-1 truncate text-[10px] text-white/25">/dashboard/{{ slug }}</p>
-
-                                    <div v-if="isEditingGraphTitle" class="mt-1">
+                                    <div v-if="isEditingGraphTitle">
                                         <input ref="titleInputRef" v-model="graphTitleDraft" maxlength="80"
-                                            class="w-full rounded-md border border-[#3155D9]/60 bg-[#0E1117] px-2 py-1 text-[13px] font-semibold text-white outline-none focus:ring-1 focus:ring-[#3155D9]/50"
+                                            class="w-full rounded-md border border-[#6D86FF]/60 bg-[#0E1117] px-2 py-1 text-[13px] font-semibold text-white outline-none focus:ring-1 focus:ring-[#6D86FF]/50"
                                             @keydown.enter.prevent="saveTitle" @keydown.esc.prevent="cancelTitleEdit"
                                             @blur="isEditingGraphTitle && saveTitle()" />
                                     </div>
 
-                                    <div v-else class="mt-1 flex items-center gap-1.5">
-                                        <h1 class="min-w-0 truncate text-[13px] font-semibold text-white/85">
+                                    <button v-else @click="beginTitleEdit" title="Click to rename"
+                                        class="group flex max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-white/[0.05]">
+                                        <h1 class="truncate text-[13px] font-semibold text-white/90">
                                             {{ graphTitle }}
                                         </h1>
-                                        <button @click="beginTitleEdit" title="Rename graph"
-                                            class="shrink-0 rounded-md p-1 text-white/25 transition-colors hover:bg-white/[0.06] hover:text-white">
-                                            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                    d="m16.5 3.5 4 4L8 20H4v-4L16.5 3.5Z" />
-                                            </svg>
-                                        </button>
-                                    </div>
+                                        <svg class="h-3 w-3 shrink-0 text-white/25 opacity-0 transition-opacity group-hover:opacity-100"
+                                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="m16.5 3.5 4 4L8 20H4v-4L16.5 3.5Z" />
+                                        </svg>
+                                    </button>
                                 </div>
 
-                                <button @click="toggleSidebar" title="Collapse sidebar (\)"
-                                    aria-label="Collapse sidebar"
-                                    class="shrink-0 rounded-lg border border-white/[0.06] bg-white/[0.03] p-1.5 text-white/45 transition-colors hover:border-[#3155D9]/50 hover:text-white">
+                                <button @click="toggleSidebar" aria-label="Collapse outline"
+                                    class="group relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/45 transition-colors hover:bg-white/[0.07] hover:text-white">
                                     <PanelLeftClose class="h-3.5 w-3.5" :stroke-width="1.8" />
+                                    <span
+                                        class="pointer-events-none absolute right-0 top-full z-50 mt-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                                        Collapse <span class="ml-1 text-white/40">\</span>
+                                    </span>
                                 </button>
                             </div>
 
                             <p v-if="graphDescription"
-                                class="mt-3 line-clamp-2 text-[10.5px] leading-relaxed text-white/30">
+                                class="mt-1.5 line-clamp-2 px-1 text-[11px] leading-relaxed text-white/35">
                                 {{ graphDescription }}
                             </p>
 
-                            <div class="relative mt-4">
+                            <!-- Compact Search Input -->
+                            <div class="relative mt-3">
                                 <Search
-                                    class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/25"
+                                    class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30"
                                     :stroke-width="2" />
-                                <input v-model="searchQuery" type="search" placeholder="Find a node…"
-                                    class="w-full rounded-full border border-white/[0.08] bg-transparent py-2 pl-9 pr-3 text-[12px] text-white/80 outline-none transition-colors placeholder:text-white/25 focus:border-[#4B6BFF]/60" />
+                                <input v-model="searchQuery" type="search" placeholder="Filter nodes…"
+                                    class="w-full rounded-lg border border-white/[0.07] bg-white/[0.02] py-1.5 pl-8 pr-2.5 text-[12px] text-white/85 outline-none transition-colors placeholder:text-white/25 focus:border-[#6D86FF]/50 focus:bg-white/[0.04]" />
                             </div>
                         </div>
 
+                        <!-- Node Outline List -->
                         <div class="app-scroll flex-1 overflow-y-auto p-2" @wheel.stop>
-                            <div class="flex items-center justify-between px-2.5 pb-1 pt-1">
-                                <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">Nodes</p>
-                                <span class="font-mono text-[10px] text-white/30">{{ filteredNodes.length }}</span>
+                            <div class="flex items-center justify-between px-2 pb-1.5 pt-0.5">
+                                <span
+                                    class="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/35">Outline</span>
+                                <span class="rounded bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-white/40">
+                                    {{ filteredNodes.length }}
+                                </span>
                             </div>
 
-                            <div class="space-y-0.5 mt-1">
+                            <div class="space-y-0.5">
                                 <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
-                                    class="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors"
-                                    :class="selectedNodeId === node.id ? 'bg-white/[0.07] text-white' : 'hover:bg-white/[0.04] text-white/70'">
-                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full"
-                                        :style="{ backgroundColor: typeColor(node.type) }"></span>
+                                    class="group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors"
+                                    :class="selectedNodeId === node.id ? 'bg-white/[0.08] text-white' : 'text-white/70 hover:bg-white/[0.04]'">
+
+                                    <TypeGlyph :type="node.type" :color="nodeAccent(node)" class="h-2.5 w-2.5" />
 
                                     <span class="min-w-0 flex-1">
                                         <span
                                             class="block truncate text-[12px] font-medium transition-colors group-hover:text-white">
                                             {{ node.title }}
                                         </span>
-                                        <span class="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-white/35">
+                                        <span class="flex min-w-0 items-center gap-1 text-[10px] text-white/35">
                                             <template v-if="getMainTopic(node.id)">
-                                                <CornerDownRight class="h-3 w-3 shrink-0 text-white/25"
+                                                <CornerDownRight class="h-2.5 w-2.5 shrink-0 text-white/25"
                                                     :stroke-width="1.8" />
                                                 <span class="truncate">{{ getMainTopic(node.id).node.title }}</span>
                                             </template>
-                                            <template v-else>Top-level topic</template>
+                                            <template v-else>Root topic</template>
                                         </span>
                                     </span>
 
-                                    <span class="shrink-0 font-mono text-[10px] text-white/25">
+                                    <span v-if="degree(node.id) > 0"
+                                        class="shrink-0 font-mono text-[10px] text-white/25 group-hover:text-white/45"
+                                        title="Connections">
                                         {{ degree(node.id) }}
                                     </span>
                                 </button>
                             </div>
 
                             <p v-if="!filteredNodes.length" class="px-3 py-10 text-center text-[11.5px] text-white/30">
-                                No nodes match.
+                                No matching nodes.
                             </p>
                         </div>
                     </template>
@@ -1784,57 +1986,50 @@ onUnmounted(() => {
 
                             <!-- Live connector preview while choosing a target -->
                             <g v-if="connectPreview">
-                                <path :d="connectPreview.path" fill="none" stroke="#F5A623" stroke-width="1.6"
-                                    stroke-dasharray="6 6" stroke-opacity="0.9" stroke-linecap="round" />
+                                <path :d="connectPreview.path" fill="none" stroke="#F5A623" stroke-width="1.4"
+                                    stroke-dasharray="3 5" stroke-opacity="0.85" stroke-linecap="round" />
                                 <circle :cx="connectPreview.x" :cy="connectPreview.y" r="4" fill="#141A2B"
                                     stroke="#F5A623" stroke-width="1.6" />
                             </g>
 
-                            <!-- Nodes -->
+                            <!-- Nodes: silhouette encodes type, accent color, title centered -->
                             <g v-for="node in nodes" :key="node.id" data-node
                                 class="group pointer-events-auto cursor-pointer"
                                 :transform="`translate(${node.x} ${node.y})`" @pointerdown="startNodeDrag(node, $event)"
                                 @contextmenu.prevent.stop="openNodeMenu(node, $event)">
-                                <title>{{ node.title }}</title>
+                                <title>{{ node.title }} · {{ node.type }} · {{ degree(node.id) }} {{ degree(node.id) ===
+                                    1 ? 'link' :
+                                    'links' }}</title>
 
-                                <!-- Hover / selection halo -->
-                                <rect v-if="isNodeEmphasized(node)" :x="-NODE_W / 2 - 5" :y="-NODE_H / 2 - 5"
-                                    :width="NODE_W + 10" :height="NODE_H + 10" rx="16" fill="none"
-                                    :stroke="connecting.sourceId === node.id ? '#F5A623' : isPrimaryNode(node) ? '#7D93FF' : '#6379B8'"
-                                    :stroke-width="isPrimaryNode(node) ? 1.5 : 1"
-                                    :stroke-opacity="isPrimaryNode(node) ? 0.8 : 0.55" />
+                                <!-- Node card: the silhouette itself encodes the type.
+                                     Dark base + accent tint/border, mind-map padding. -->
+                                <path :d="nodeBoxPath(node)" fill="#111113" fill-opacity="0.92" />
+                                <path :d="nodeBoxPath(node)"
+                                    :fill="nodeAccent(node)"
+                                    :fill-opacity="isNodeSelected(node) ? 0.14 : (isTopLevelTopic(node) ? 0.09 : 0.05)"
+                                    :stroke="nodeAccent(node)"
+                                    :stroke-width="isNodeSelected(node) ? 1.5 : 1"
+                                    :stroke-opacity="isNodeSelected(node) ? 0.85 : 0.35"
+                                    class="transition-all duration-150 group-hover:[stroke-opacity:0.7] group-hover:[fill-opacity:0.11]" />
 
-                                <rect
-                                    :class="isNodeEmphasized(node) ? 'transition-colors' : 'transition-colors group-hover:stroke-[#4A5570]'"
-                                    :x="-NODE_W / 2" :y="-NODE_H / 2" :width="NODE_W" :height="NODE_H" :rx="NODE_RADIUS"
-                                    :fill="nodeFill(node)" :stroke="nodeStroke(node)" stroke-width="1.5" />
+                                <!-- Accent underline: always for top-level topics, or when selected -->
+                                <rect v-if="isTopLevelTopic(node) || isNodeSelected(node)"
+                                    :x="nodeLabelGeom(node).lineX" :y="nodeLabelGeom(node).lineY"
+                                    :width="nodeLabelGeom(node).lineW" height="2" rx="1" :fill="nodeAccent(node)" />
 
-                                <!-- Main-topic accent -->
-                                <rect v-if="isTopLevelTopic(node)" :x="-NODE_W / 2 + 15" :y="-NODE_H / 2 - 1.25"
-                                    width="30" height="2.5" rx="1.25" fill="#5B7CFA" />
-
-                                <!-- Type dot -->
-                                <circle :cx="-NODE_W / 2 + 19" :cy="-3" r="4.5" :fill="typeColor(node.type)" />
-
-                                <text :x="-NODE_W / 2 + 31" y="-1" fill="#F3F4F8" font-size="13.5" font-weight="600"
-                                    style="letter-spacing: -0.01em" class="pointer-events-none">
-                                    {{ truncate(node.title, 19) }}
-                                </text>
-
-                                <text :x="-NODE_W / 2 + 31" y="16" fill="#788298" font-size="10"
+                                <!-- Title, vertically centered -->
+                                <text :x="nodeLabelGeom(node).textX" y="0" dominant-baseline="central"
+                                    :fill="isNodeSelected(node) ? '#FFFFFF' : '#F3F4F8'"
+                                    :font-size="isTopLevelTopic(node) ? 15 : 14"
+                                    :font-weight="isTopLevelTopic(node) ? 700 : 600" style="letter-spacing: -0.01em"
                                     class="pointer-events-none">
-                                    {{ node.type }} · {{ degree(node.id) }} {{ degree(node.id) === 1 ? 'link' : 'links'
-                                    }}
+                                    {{ truncate(node.title, 22) }}
                                 </text>
 
-                                <!-- Link count -->
-                                <g v-if="degree(node.id)"
-                                    :transform="`translate(${NODE_W / 2 - 16} ${-NODE_H / 2 + 15})`">
-                                    <circle r="9" fill="#0F1219" stroke="#2A3142" stroke-width="1" />
-                                    <text y="3.4" text-anchor="middle" font-size="9" font-weight="600" fill="#7E879C">
-                                        {{ degree(node.id) }}
-                                    </text>
-                                </g>
+                                <!-- Amber outline while this node is the connect source,
+                                     traced along whatever silhouette the type uses -->
+                                <path v-if="connecting.sourceId === node.id" :d="nodeBoxPath(node)" fill="none"
+                                    stroke="#F5A623" stroke-width="1.4" />
                             </g>
                         </g>
                     </svg>
@@ -1888,7 +2083,7 @@ onUnmounted(() => {
                                 <template v-else>
                                     From <span class="font-semibold text-[#A9B8FF]">{{ truncate(connectSourceNode.title,
                                         20)
-                                        }}</span> — now click the second node.
+                                    }}</span> — now click the second node.
                                 </template>
                             </p>
                             <button @click="cancelConnect"
@@ -1949,37 +2144,22 @@ onUnmounted(() => {
                         <!-- Flat, dark backdrop -->
                         <div class="absolute inset-0 bg-[#050608]/80" @pointerdown="closeDetails"></div>
 
-                        <!-- Modal Container: Matches #111319 node surface & 1px hairline border -->
-                        <div class="relative flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] shadow-2xl"
+                        <!-- Modal Container -->
+                        <div class="relative flex max-h-[88vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] shadow-2xl"
                             @pointerdown.stop>
-                            <!-- Top Utility Bar (Breadcrumb + Metadata + Close) -->
-                            <div class="flex items-center justify-between border-b border-white/[0.06] px-6 py-3.5">
-                                <div class="flex min-w-0 items-center gap-2 text-[11px]">
-                                    <!-- Node Type Indicator (Matches canvas node subtitle) -->
-                                    <span class="flex items-center gap-1.5 font-medium text-white/70">
-                                        <span class="h-2 w-2 rounded-full"
-                                            :style="{ backgroundColor: typeColor(detailsNode.type) }"></span>
-                                        {{ detailsNode.type }}
-                                    </span>
 
-                                    <span class="h-0.5 w-0.5 shrink-0 rounded-full bg-white/25"></span>
-
-                                    <span class="text-white/40">
-                                        {{ detailsConnectionCount }} {{ detailsConnectionCount === 1 ? 'link' : 'links'
-                                        }}
-                                    </span>
-
-                                    <!-- Parent Topic Breadcrumb (Mirrors sidebar hierarchy) -->
+                            <!-- Top bar: quiet. Only breadcrumb + close -->
+                            <div class="flex items-center justify-between px-7 pt-4">
+                                <div class="flex min-w-0 items-center gap-1.5 text-[11px] text-white/35">
                                     <template v-if="detailsMainTopic">
-                                        <ChevronRight class="h-3 w-3 shrink-0 text-white/25" :stroke-width="1.8" />
                                         <button @click="openDetails(detailsMainTopic.node)"
-                                            class="flex min-w-0 items-center gap-1 truncate text-white/45 transition-colors hover:text-white"
+                                            class="flex min-w-0 items-center gap-1 truncate transition-colors hover:text-white"
                                             title="Go to parent topic">
-                                            <CornerDownRight class="h-3 w-3 shrink-0 text-white/25"
-                                                :stroke-width="1.8" />
+                                            <CornerDownRight class="h-3 w-3 shrink-0" :stroke-width="1.8" />
                                             <span class="truncate">{{ detailsMainTopic.node.title }}</span>
                                         </button>
                                     </template>
+                                    <span v-else>Top-level topic</span>
                                 </div>
 
                                 <button @click="closeDetails" title="Close (Esc)"
@@ -1992,13 +2172,21 @@ onUnmounted(() => {
                             </div>
 
                             <!-- Main Content Area -->
-                            <div class="flex-1 overflow-y-auto px-6 py-6">
-                                <!-- EDIT MODE -->
-                                <div v-if="isEditingDetails" class="space-y-5">
+                            <div class="flex-1 overflow-y-auto px-7 pb-7 pt-3">
+
+                                <!-- EDIT MODE: description first, then title, then type -->
+                                <div v-if="isEditingDetails" class="space-y-6">
                                     <div>
                                         <label :class="fieldLabelClass">Node Title</label>
                                         <input ref="editTitleRef" v-model="editDraft.title" :class="fieldClass"
                                             placeholder="e.g., Cell membrane" @keydown.enter.prevent="saveEdit" />
+                                    </div>
+
+                                    <div>
+                                        <label :class="fieldLabelClass">Notes & Description</label>
+                                        <textarea v-model="editDraft.description" rows="12"
+                                            :class="[fieldClass, 'resize-none text-[15px] leading-[1.75]']"
+                                            placeholder="Write notes, definitions, or context for this node..."></textarea>
                                     </div>
 
                                     <div>
@@ -2009,50 +2197,59 @@ onUnmounted(() => {
                                                 :class="editDraft.type === type
                                                     ? 'border-white/25 bg-white/[0.06] text-white'
                                                     : 'border-white/[0.06] bg-[#0B0C10] text-white/40 hover:border-white/[0.12] hover:text-white/70'">
-                                                <span class="h-1.5 w-1.5 rounded-full"
-                                                    :style="{ backgroundColor: typeColor(type) }"></span>
+                                                <TypeGlyph :type="type" class="h-3 w-3" />
                                                 {{ type }}
                                             </button>
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label :class="fieldLabelClass">Notes & Description</label>
-                                        <textarea v-model="editDraft.description" rows="6"
-                                            :class="[fieldClass, 'resize-none leading-relaxed']"
-                                            placeholder="Write notes, definitions, or context for this node..."></textarea>
+                                        <label :class="fieldLabelClass">Color</label>
+                                        <div class="flex items-center gap-2.5">
+                                            <input type="color" :value="editDraft.color || typeColor(editDraft.type)"
+                                                @input="editDraft.color = $event.target.value"
+                                                class="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-white/[0.08] bg-[#0B0C10] p-1"
+                                                title="Pick a color" />
+                                            <input v-model="editDraft.color" :class="fieldClass"
+                                                placeholder="Auto — e.g. #8CA4FF" spellcheck="false" />
+                                            <button v-if="editDraft.color" type="button" @click="editDraft.color = ''"
+                                                class="shrink-0 rounded-lg border border-white/[0.08] px-2.5 py-2 text-[10px] font-medium text-white/40 transition-colors hover:border-white/[0.16] hover:text-white/70">
+                                                Auto
+                                            </button>
+                                        </div>
+                                        <p class="mt-1.5 text-[10px] leading-relaxed text-white/30">
+                                            Any hex color works — #RGB, #RRGGBB, or #RRGGBBAA. Leave empty to
+                                            use the type color.
+                                        </p>
                                     </div>
                                 </div>
 
                                 <!-- VIEW MODE -->
-                                <div v-else class="space-y-6">
-                                    <!-- Title & Hierarchy Status -->
+                                <div v-else class="space-y-8">
+
+                                    <!-- 1. HERO: Title + Description -->
                                     <div>
-                                        <h2 class="break-words text-[22px] font-semibold tracking-[-0.02em] text-white">
+                                        <h2 class="break-words text-[24px] font-semibold tracking-[-0.02em] text-white">
                                             {{ detailsNode.title }}
                                         </h2>
-                                        <p v-if="!detailsMainTopic" class="mt-1 text-[11px] text-white/35">
-                                            Top-level topic
-                                        </p>
-                                    </div>
 
-                                    <!-- Description Block -->
-                                    <div>
-                                        <p v-if="detailsNode.description"
-                                            class="whitespace-pre-line text-[13.5px] leading-[1.65] text-white/70">
-                                            {{ detailsNode.description }}
-                                        </p>
-                                        <div v-else @click="beginEdit"
-                                            class="cursor-pointer rounded-xl border border-dashed border-white/[0.08] bg-[#0B0C10]/60 px-4 py-3 text-[12px] text-white/30 transition-colors hover:border-white/[0.16] hover:text-white/50">
-                                            No notes added yet. Click to add a description…
+                                        <div class="mt-5">
+                                            <p v-if="detailsNode.description"
+                                                class="max-w-[62ch] whitespace-pre-line text-[16px] leading-[1.8] text-white/90">
+                                                {{ detailsNode.description }}
+                                            </p>
+                                            <div v-else @click="beginEdit"
+                                                class="cursor-pointer rounded-xl border border-dashed border-white/[0.1] bg-[#0B0C10]/60 px-5 py-5 text-[13px] text-white/40 transition-colors hover:border-white/[0.2] hover:text-white/70">
+                                                No notes added yet. Click to add a description…
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Connected Nodes (Styled like mini canvas nodes) -->
-                                    <div class="border-t border-white/[0.06] pt-5">
+                                    <!-- 2. SECONDARY: Connected Nodes -->
+                                    <div class="border-t border-white/[0.06] pt-6">
                                         <div class="mb-3 flex items-center justify-between">
                                             <span
-                                                class="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/35">
+                                                class="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">
                                                 Connected Nodes
                                             </span>
                                             <span class="font-mono text-[10px] text-white/30">
@@ -2067,10 +2264,10 @@ onUnmounted(() => {
                                                 class="group flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#0B0C10] px-3.5 py-2.5 text-left transition-colors hover:border-white/[0.18] hover:bg-[#151821]">
                                                 <div class="min-w-0 pr-2">
                                                     <div class="flex items-center gap-2">
-                                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full"
-                                                            :style="{ backgroundColor: typeColor(item.node.type) }"></span>
+                                                        <TypeGlyph :type="item.node.type" :color="nodeAccent(item.node)"
+                                                            class="h-2.5 w-2.5" />
                                                         <span
-                                                            class="truncate text-[12.5px] font-medium text-white/85 group-hover:text-white">
+                                                            class="truncate text-[13px] font-medium text-white/80 group-hover:text-white">
                                                             {{ item.node.title }}
                                                         </span>
                                                     </div>
@@ -2087,19 +2284,33 @@ onUnmounted(() => {
                                             </button>
                                         </div>
 
-                                        <p v-else class="text-[12px] text-white/30">
+                                        <p v-else class="text-[12px] leading-relaxed text-white/30">
                                             No links yet. Press <span class="text-white/50">C</span> with this node
                                             selected, then click another — or shift-click two nodes and press
                                             <span class="text-white/50">C</span>.
                                         </p>
+                                    </div>
+
+                                    <!-- 3. TERTIARY: Metadata (type, link count) -->
+                                    <div class="flex items-center gap-2 text-[11px] text-white/30">
+                                        <span class="flex items-center gap-1.5">
+                                            <TypeGlyph :type="detailsNode.type" :color="nodeAccent(detailsNode)"
+                                                class="h-2.5 w-2.5" />
+                                            {{ detailsNode.type }}
+                                        </span>
+                                        <span class="h-0.5 w-0.5 shrink-0 rounded-full bg-white/20"></span>
+                                        <span>
+                                            {{ detailsConnectionCount }} {{ detailsConnectionCount === 1 ? 'link' :
+                                                'links' }}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Minimal Footer -->
                             <div
-                                class="flex items-center justify-between border-t border-white/[0.06] bg-[#0D0F14] px-6 py-3.5">
-                                <span class="text-[11px] text-white/25">
+                                class="flex items-center justify-between border-t border-white/[0.06] bg-[#0D0F14] px-7 py-3.5">
+                                <span class="text-[11px] text-white/20">
                                     {{ isEditingDetails ? 'Editing node properties' : 'Right-click node on canvas for actions' }}
                                 </span>
 
@@ -2131,7 +2342,6 @@ onUnmounted(() => {
                     </div>
                 </transition>
             </Teleport>
-
             <!-- Relationship chooser -->
             <Teleport to="body">
                 <transition enter-active-class="transition duration-150 ease-out"
@@ -2290,7 +2500,7 @@ onUnmounted(() => {
                                     <p class="mt-1.5 truncate text-[10.5px] text-white/40">
                                         Opens at <span class="font-mono text-white/70">/dashboard/{{
                                             disintegrateSlugPreview
-                                            }}</span>
+                                        }}</span>
                                     </p>
                                 </div>
 
@@ -2311,11 +2521,11 @@ onUnmounted(() => {
                                     </div>
                                     <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-white/45">
                                         <span><b class="font-mono text-white/80">{{ disintegratePreview?.nodes.length ??
-                                                0 }}</b>
+                                            0 }}</b>
                                             nodes</span>
                                         <ArrowRight class="h-3 w-3 text-white/25" :stroke-width="1.8" />
                                         <span><b class="font-mono text-white/80">{{
-                                                disintegratePreview?.connections.length ?? 0
+                                            disintegratePreview?.connections.length ?? 0
                                                 }}</b> links</span>
                                     </div>
                                     <p
@@ -2438,8 +2648,8 @@ onUnmounted(() => {
                             :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }" @pointerdown.stop>
                             <!-- Node Identity Header -->
                             <div class="flex items-center gap-2.5 px-2.5 py-2.5">
-                                <span class="h-2 w-2 shrink-0 rounded-full"
-                                    :style="{ backgroundColor: typeColor(contextNode.type) }"></span>
+                                <TypeGlyph :type="contextNode.type" :color="nodeAccent(contextNode)"
+                                    class="h-2.5 w-2.5" />
 
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-[12px] font-medium text-white/90">
@@ -2509,8 +2719,7 @@ onUnmounted(() => {
                                         :class="contextNode.type === type
                                             ? 'border-white/25 bg-white/[0.08] text-white'
                                             : 'border-white/[0.06] bg-[#0B0C10] text-white/40 hover:border-white/[0.12] hover:text-white/70'">
-                                        <span class="h-1.5 w-1.5 rounded-full"
-                                            :style="{ backgroundColor: typeColor(type) }"></span>
+                                        <TypeGlyph :type="type" class="h-2.5 w-2.5" />
                                         {{ type }}
                                     </button>
                                 </div>

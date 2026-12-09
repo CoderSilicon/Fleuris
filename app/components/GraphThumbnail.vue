@@ -1,5 +1,5 @@
-
 <script setup>
+import { computed } from 'vue'
 import { NODE_TYPE_META } from '~/utils/graph'
 
 const WIDTH = 320
@@ -11,8 +11,20 @@ const props = defineProps({
   connections: { type: Array, default: () => [] },
 })
 
+function isConcept(node) {
+  return node?.type === 'Concept'
+}
+
 function nodeRadius(node) {
-  return node?.type === 'Concept' ? 3.5 : 2.8
+  return isConcept(node) ? 3.5 : 2.8
+}
+
+function nodeColor(node) {
+  return (
+    node?.color ||
+    NODE_TYPE_META[node?.type]?.color ||
+    NODE_TYPE_META.Concept.color
+  )
 }
 
 const layout = computed(() => {
@@ -62,15 +74,14 @@ const layout = computed(() => {
 
       if (!distance) return null
 
-      // Stop each line at the visible circle edge instead of running it
-      // through the middle of the node.
       const ux = dx / distance
       const uy = dy / distance
-      const fromRadius = nodeRadius(from.node) + 0.5
-      const toRadius = nodeRadius(to.node) + 1.2
+      const fromRadius = nodeRadius(from.node) + 1.5
+      const toRadius = nodeRadius(to.node) + 2
 
       return {
         ...connection,
+        color: nodeColor(from.node),
         x1: from.x + ux * fromRadius,
         y1: from.y + uy * fromRadius,
         x2: to.x - ux * toRadius,
@@ -81,11 +92,6 @@ const layout = computed(() => {
 
   return { positions, edges }
 })
-
-function nodeColor(node) {
-  return NODE_TYPE_META[node.type]?.color
-    || NODE_TYPE_META.Concept.color
-}
 </script>
 
 <template>
@@ -103,22 +109,29 @@ function nodeColor(node) {
         :y1="edge.y1"
         :x2="edge.x2"
         :y2="edge.y2"
-        stroke="#64748B"
-        :stroke-opacity="edge.kind === 'topic' ? 0.42 : 0.22"
+        :stroke="edge.color || '#64748B'"
+        :stroke-opacity="edge.kind === 'topic' ? 0.35 : 0.2"
         :stroke-width="edge.kind === 'topic' ? 1.15 : 0.85"
         :stroke-dasharray="edge.kind === 'related' ? '2.5 4' : undefined"
         stroke-linecap="round"
       />
 
-      <!-- Nodes -->
-      <circle
+      <!-- Nodes (subtle accent halo + core dot) -->
+      <g
         v-for="node in nodes"
         :key="node.id"
-        :cx="layout.positions.get(node.id)?.x"
-        :cy="layout.positions.get(node.id)?.y"
-        :r="nodeRadius(node)"
-        :fill="nodeColor(node)"
-      />
+        :transform="`translate(${layout.positions.get(node.id)?.x ?? 0}, ${layout.positions.get(node.id)?.y ?? 0})`"
+      >
+        <circle
+          :r="nodeRadius(node) + 2.2"
+          :fill="nodeColor(node)"
+          fill-opacity="0.16"
+        />
+        <circle
+          :r="nodeRadius(node)"
+          :fill="nodeColor(node)"
+        />
+      </g>
     </g>
 
     <!-- Empty state -->
