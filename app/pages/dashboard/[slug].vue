@@ -1,5 +1,4 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import {
     ArrowDownLeft,
     ArrowDownRight,
@@ -16,37 +15,8 @@ import {
     Search,
     X,
 } from '@lucide/vue'
-import {
-    buildDisintegrationGraph,
-    downloadGraphFile,
-    NODE_TYPE_META as TYPE_META,
-    NODE_TYPES,
-    normalizeHexColor,
-    slugify,
-    uniqueSlug,
-    wouldCreateTopicCycle,
-} from '~/utils/graph'
-
-const route = useRoute()
-const router = useRouter()
-const { graphs, getGraph, importGraph, saveGraph, cloudStatus } = useGraphs()
-const { isCloud } = useAuth()
-
-const slug = computed(() => String(route.params.slug || ''))
-const graph = computed(() => getGraph(slug.value))
-const awaitingCloud = computed(() => (
-    !graph.value
-    && isCloud.value
-    && cloudStatus.value !== 'synced'
-    && cloudStatus.value !== 'error'
-))
-
-useHead(() => ({
-    title: graph.value?.title ? `${graph.value.title} — fleurıs` : 'Graph — fleurıs',
-}))
-
-const NODE_W = 192
-const NODE_H = 66
+import { NODE_TYPES } from '~/utils/graph'
+import { useGraphEditor } from '~/composables/useGraphEditor'
 
 const nodeTypes = NODE_TYPES
 
@@ -86,1478 +56,34 @@ const relationOptionClass = 'flex w-full items-start gap-3 rounded-lg border bor
 
 const relationIconClass = 'flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.02] text-[13px] leading-none text-white/70'
 
+// Editor state and actions bound to the template
+const {
+    slug, graph, awaitingCloud, cloudStatus, isCloud, nodes, connections,
+    graphTitle, graphDescription, saveState, selectedNodeId, detailsNodeId,
+    isEditingDetails, editDraft, searchQuery, canvasRef, transform, isPanning,
+    connecting, contextMenu, canvasMenu, shortcutsOpen, sidebarCollapsed,
+    disintegrateTarget, disintegrating, disintegrateError, disintegrateTitleRef,
+    disintegrateForm, toast, isEditingGraphTitle, graphTitleDraft, titleInputRef,
+    editTitleRef, selectedNode, detailsNode, detailsMainTopic, detailsAttachments,
+    contextNode, contextConnections, connectSourceNode, pendingNodes,
+    filteredNodes, disintegrateSlugPreview, disintegratePreview, typeColor,
+    nodeAccent, truncate, degree, isTopLevelTopic, getMainTopic, nodeLabelGeom,
+    nodeBoxPath, renderedConnections, renderedArrows, connectPreview,
+    isNodeSelected, isPrimaryNode, isNodeEmphasized, handleWheel, zoomBy, fitView,
+    onCanvasPointerDown, onCanvasPointerMove, startNodeDrag, onNodeDoubleClick,
+    openDetails, closeDetails, beginEdit, cancelEdit, saveEdit, addNodeAtCenter,
+    addNodeAt, deleteNode, duplicateNode, setNodeType, detachMainTopic,
+    startConnect, cancelConnect, toggleConnect, completeConnection,
+    cancelPendingConnection, removeConnection, openNodeMenu, openCanvasMenu,
+    closeMenus, toggleSidebar, openDisintegrate, closeDisintegrate,
+    confirmDisintegrate, deleteFromContext, autoArrange, beginTitleEdit,
+    saveTitle, cancelTitleEdit, exportFlowchart, renderMarkdown,
+} = useGraphEditor()
+
+useHead(() => ({
+    title: graph.value?.title ? `${graph.value.title} — fleurıs` : 'Graph — fleurıs',
+}))
 
-// --- Graph data ---------------------------------------------------------
-const nodes = computed({
-    get: () => graph.value?.nodes ?? [],
-    set: (value) => {
-        if (graph.value) graph.value.nodes = value
-    }
-})
-
-const connections = computed({
-    get: () => graph.value?.connections ?? [],
-    set: (value) => {
-        if (graph.value) graph.value.connections = value
-    }
-})
-
-const graphTitle = computed(() => graph.value?.title || 'Untitled graph')
-const graphDescription = computed(() => graph.value?.description || '')
-const saveState = ref('saved')
-let saveTimer = null
-
-// --- UI state -----------------------------------------------------------
-const selectedNodeId = ref(null)
-const selectedNodeIds = ref([])
-const detailsNodeId = ref(null)
-const isEditingDetails = ref(false)
-const editDraft = reactive({ title: '', description: '', type: 'Concept', color: '' })
-
-const searchQuery = ref('')
-const canvasRef = ref(null)
-
-const transform = reactive({ x: 0, y: 0, zoom: 1 })
-const isPanning = ref(false)
-const panStart = reactive({ x: 0, y: 0 })
-const dragState = ref(null)
-
-const connecting = reactive({ active: false, sourceId: null })
-const pendingConnection = ref(null)
-const pointerGraph = reactive({ x: 0, y: 0, visible: false })
-
-const contextMenu = reactive({ open: false, nodeId: null, x: 0, y: 0 })
-const canvasMenu = reactive({ open: false, x: 0, y: 0 })
-const shortcutsOpen = ref(false)
-
-const SIDEBAR_STORAGE_KEY = 'fleuris.workspace.sidebar-collapsed.v1'
-const sidebarCollapsed = ref(false)
-
-const disintegrateTarget = ref(null)
-const disintegrating = ref(false)
-const disintegrateError = ref('')
-const disintegrateTitleRef = ref(null)
-const disintegrateForm = reactive({
-    title: '',
-    slug: '',
-    description: '',
-    includeDescendants: true,
-    includeRelated: true,
-    removeFromSource: false,
-    downloadFile: true,
-    openAfter: true,
-})
-
-const toast = ref('')
-let toastTimer = null
-
-const isEditingGraphTitle = ref(false)
-const graphTitleDraft = ref('')
-const titleInputRef = ref(null)
-const editTitleRef = ref(null)
-
-// --- Lookups ------------------------------------------------------------
-const nodeById = computed(() => new Map(nodes.value.map(node => [node.id, node])))
-
-const degreeMap = computed(() => {
-    const counts = new Map()
-
-    for (const connection of connections.value) {
-        counts.set(connection.from, (counts.get(connection.from) || 0) + 1)
-        counts.set(connection.to, (counts.get(connection.to) || 0) + 1)
-    }
-
-    return counts
-})
-
-const parentTopicEdgeByChild = computed(() => {
-    const parents = new Map()
-
-    for (const connection of connections.value) {
-        if (connection.kind !== 'topic') continue
-        if (!parents.has(connection.to)) parents.set(connection.to, connection)
-    }
-
-    return parents
-})
-
-const topicSets = computed(() => {
-    const hasParent = new Set()
-    const hasChild = new Set()
-
-    for (const connection of connections.value) {
-        if (connection.kind !== 'topic') continue
-        hasChild.add(connection.from)
-        hasParent.add(connection.to)
-    }
-
-    return { hasParent, hasChild }
-})
-
-function getNodeById(id) {
-    return nodeById.value.get(id) || null
-}
-
-/**
- * `selectedNodeId` is the primary node (details, delete shortcut, etc.).
- * `selectedNodeIds` keeps the shift-clicked set so two nodes can be connected
- * without entering connect mode first.
- */
-function setSelection(ids = []) {
-    const validIds = [...new Set(ids.filter(id => getNodeById(id)))]
-
-    selectedNodeIds.value = validIds
-    selectedNodeId.value = validIds.length ? validIds[validIds.length - 1] : null
-}
-
-function toggleShiftSelection(node) {
-    const ids = [...selectedNodeIds.value]
-    const index = ids.indexOf(node.id)
-
-    if (index === -1) ids.push(node.id)
-    else ids.splice(index, 1)
-
-    setSelection(ids)
-    closeDetails()
-
-    if (ids.length >= 2) showToast(`${ids.length} nodes selected — press C to connect`)
-    else if (ids.length === 1) showToast('1 node selected — shift-click another')
-    else showToast('Selection cleared')
-}
-
-function nextNodeId() {
-    return nodes.value.reduce((max, node) => Math.max(max, Number(node.id) || 0), 0) + 1
-}
-
-function nextEdgeId() {
-    return connections.value.reduce((max, edge) => Math.max(max, Number(edge.id) || 0), 0) + 1
-}
-
-function typeColor(type) {
-    return TYPE_META[type]?.color || TYPE_META.Concept.color
-}
-
-// A node's accent: the user's custom hex color, or the type's default.
-function nodeAccent(node) {
-    return node?.color || typeColor(node?.type)
-}
-
-function truncate(text, max = 20) {
-    if (!text) return ''
-    return text.length > max ? `${text.slice(0, max - 1)}…` : text
-}
-
-function degree(nodeId) {
-    return degreeMap.value.get(nodeId) || 0
-}
-
-function isTopLevelTopic(node) {
-    const { hasParent, hasChild } = topicSets.value
-    return !hasParent.has(node.id) && hasChild.has(node.id)
-}
-
-function getMainTopic(nodeId) {
-    const edge = parentTopicEdgeByChild.value.get(nodeId)
-    if (!edge) return null
-    const node = getNodeById(edge.from)
-    return node ? { edge, node } : null
-}
-
-function getAttachments(nodeId) {
-    const mainEdge = parentTopicEdgeByChild.value.get(nodeId)
-    return connections.value
-        .filter(c => c !== mainEdge && (c.from === nodeId || c.to === nodeId))
-        .map(c => {
-            const otherId = c.from === nodeId ? c.to : c.from
-            const node = getNodeById(otherId)
-            if (!node) return null
-
-            let relation = 'Related'
-            if (c.kind === 'topic') relation = c.from === nodeId ? 'Subtopic' : 'Main topic'
-
-            return { edgeId: c.id, node, relation, kind: c.kind }
-        })
-        .filter(Boolean)
-}
-
-// --- Derived state ------------------------------------------------------
-const selectedNode = computed(() => getNodeById(selectedNodeId.value))
-const detailsNode = computed(() => getNodeById(detailsNodeId.value))
-const detailsMainTopic = computed(() => (detailsNode.value ? getMainTopic(detailsNode.value.id) : null))
-const detailsAttachments = computed(() => (detailsNode.value ? getAttachments(detailsNode.value.id) : []))
-const detailsConnectionCount = computed(() => detailsAttachments.value.length + (detailsMainTopic.value ? 1 : 0))
-
-const contextNode = computed(() => getNodeById(contextMenu.nodeId))
-const contextConnections = computed(() => (contextNode.value ? getAttachments(contextNode.value.id) : []))
-
-const connectSourceNode = computed(() => getNodeById(connecting.sourceId))
-const pendingNodes = computed(() => {
-    if (!pendingConnection.value) return null
-    const from = getNodeById(pendingConnection.value.fromId)
-    const to = getNodeById(pendingConnection.value.toId)
-    return from && to ? { from, to } : null
-})
-
-const focusNodeId = computed(() => {
-    if (contextMenu.open) return contextMenu.nodeId
-    if (detailsNodeId.value != null) return detailsNodeId.value
-    if (connecting.sourceId != null) return connecting.sourceId
-    return selectedNodeId.value
-})
-
-const filteredNodes = computed(() => {
-    const query = searchQuery.value.trim().toLowerCase()
-    if (!query) return nodes.value
-    return nodes.value.filter(n =>
-        `${n.title} ${n.description} ${n.type}`.toLowerCase().includes(query)
-    )
-})
-
-const disintegrateSlugPreview = computed(() => {
-    const base = slugify(disintegrateForm.slug || disintegrateForm.title) || 'new-graph'
-    return uniqueSlug(base, graphs.value.map(item => item.slug))
-})
-
-const disintegratePreview = computed(() => {
-    if (!disintegrateTarget.value || !graph.value) return null
-
-    try {
-        return buildDisintegrationGraph(graph.value, disintegrateTarget.value.id, {
-            title: disintegrateForm.title,
-            slug: disintegrateSlugPreview.value,
-            description: disintegrateForm.description,
-            includeDescendants: disintegrateForm.includeDescendants,
-            includeRelated: disintegrateForm.includeRelated,
-        })
-    } catch {
-        return null
-    }
-})
-
-// --- Graph geometry -----------------------------------------------------
-// Connectors are modelled as leaving a node through the side that faces the
-// other node. Each cubic Bézier then starts and ends perpendicular to that
-// side, so the arrow always enters the target cleanly instead of cutting
-// across a corner at an odd angle.
-function connectionPairKey(edge) {
-    return edge.from <= edge.to ? `${edge.from}:${edge.to}` : `${edge.to}:${edge.from}`
-}
-
-// Edges that share a pair of nodes (for example a topic edge plus a related
-// edge) are shifted sideways so they remain individually readable.
-const parallelOffsets = computed(() => {
-    const groups = new Map()
-
-    for (const edge of connections.value) {
-        const key = connectionPairKey(edge)
-        if (!groups.has(key)) groups.set(key, [])
-        groups.get(key).push(edge)
-    }
-
-    const offsets = new Map()
-
-    for (const group of groups.values()) {
-        group.sort((a, b) => {
-            if (a.kind !== b.kind) return a.kind === 'topic' ? -1 : 1
-            return (Number(a.id) || 0) - (Number(b.id) || 0)
-        })
-
-        const spacing = 24
-        group.forEach((edge, index) => {
-            offsets.set(edge.id, (index - (group.length - 1) / 2) * spacing)
-        })
-    }
-
-    return offsets
-})
-
-function facingSide(from, to) {
-    const dx = to.x - from.x
-    const dy = to.y - from.y
-
-    if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left'
-    return dy >= 0 ? 'bottom' : 'top'
-}
-
-function rectanglePort(node, side, slide = 0) {
-    // Edges anchor just outside the visible card bounds.
-    const geom = nodeLabelGeom(node)
-    const halfW = geom.box.width / 2 + 4
-    const halfH = geom.box.height / 2 + 4
-    const inset = 4
-
-    if (side === 'right') {
-        return { x: node.x + halfW, y: node.y + clamp(slide, -halfH + inset, halfH - inset), nx: 1, ny: 0 }
-    }
-    if (side === 'left') {
-        return { x: node.x - halfW, y: node.y + clamp(slide, -halfH + inset, halfH - inset), nx: -1, ny: 0 }
-    }
-    if (side === 'bottom') {
-        return { x: node.x + clamp(slide, -halfW + inset, halfW - inset), y: node.y + halfH, nx: 0, ny: 1 }
-    }
-    return { x: node.x + clamp(slide, -halfW + inset, halfW - inset), y: node.y - halfH, nx: 0, ny: -1 }
-}
-
-function curveBetween(from, to, slide = 0) {
-    const start = rectanglePort(from, facingSide(from, to), slide)
-    const end = rectanglePort(to, facingSide(to, from), slide)
-    const distance = Math.hypot(end.x - start.x, end.y - start.y) || 1
-    const spread = clamp(distance * 0.42, 28, 170)
-
-    const c1 = { x: start.x + start.nx * spread, y: start.y + start.ny * spread }
-    const c2 = { x: end.x + end.nx * spread, y: end.y + end.ny * spread }
-
-    return {
-        start,
-        end,
-        c1,
-        c2,
-        path: `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`,
-    }
-}
-
-// Build the arrowhead from the curve's real end tangent (end - control),
-// rather than relying on an SVG marker that can drift from the path.
-function arrowPoints(end, control) {
-    const dx = end.x - control.x
-    const dy = end.y - control.y
-    const length = Math.hypot(dx, dy) || 1
-    const ux = dx / length
-    const uy = dy / length
-    const size = 7
-    const halfWidth = 2.6
-    const baseX = end.x - ux * size
-    const baseY = end.y - uy * size
-    const px = -uy
-    const py = ux
-
-    return [
-        `${end.x},${end.y}`,
-        `${baseX + px * halfWidth},${baseY + py * halfWidth}`,
-        `${baseX - px * halfWidth},${baseY - py * halfWidth}`,
-    ].join(' ')
-}
-
-function edgeActive(edge) {
-    return focusNodeId.value != null && (edge.from === focusNodeId.value || edge.to === focusNodeId.value)
-}
-
-const renderedConnections = computed(() => {
-    const offsets = parallelOffsets.value
-
-    return connections.value
-        .map(edge => {
-            const from = getNodeById(edge.from)
-            const to = getNodeById(edge.to)
-            if (!from || !to) return null
-
-            const curve = curveBetween(from, to, offsets.get(edge.id) || 0)
-            const active = edgeActive(edge)
-
-            return {
-                id: edge.id,
-                path: curve.path,
-                arrow: edge.kind === 'topic' ? arrowPoints(curve.end, curve.c2) : null,
-                // Topic edges inherit the source node's accent at low intensity;
-                // related edges stay neutral and dashed. Focused edges pop.
-                color: active ? '#6D86FF' : edge.kind === 'topic' ? nodeAccent(from) : '#4A5468',
-                width: active ? 2 : edge.kind === 'topic' ? 1.4 : 1,
-                opacity: active ? 0.95 : focusNodeId.value != null ? 0.3 : edge.kind === 'topic' ? 0.38 : 0.26,
-                dashed: edge.kind === 'related',
-            }
-        })
-        .filter(Boolean)
-})
-
-const renderedArrows = computed(() => renderedConnections.value.filter(item => item.arrow))
-
-const connectPreview = computed(() => {
-    if (!connecting.active || connecting.sourceId == null || !pointerGraph.visible) return null
-
-    const source = getNodeById(connecting.sourceId)
-    if (!source) return null
-
-    const target = { x: pointerGraph.x, y: pointerGraph.y }
-    const start = rectanglePort(source, facingSide(source, target), 0)
-    const dx = target.x - start.x
-    const dy = target.y - start.y
-    const distance = Math.hypot(dx, dy) || 1
-    const spread = clamp(distance * 0.42, 20, 140)
-    const ux = dx / distance
-    const uy = dy / distance
-    const c1 = { x: start.x + start.nx * spread, y: start.y + start.ny * spread }
-    const c2 = { x: target.x - ux * spread, y: target.y - uy * spread }
-
-    return {
-        path: `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${target.x} ${target.y}`,
-        x: target.x,
-        y: target.y,
-    }
-})
-
-function isNodeSelected(node) {
-    return selectedNodeIds.value.includes(node.id)
-}
-
-function isPrimaryNode(node) {
-    return selectedNodeId.value === node.id
-        || detailsNodeId.value === node.id
-        || connecting.sourceId === node.id
-        || (contextMenu.open && contextMenu.nodeId === node.id)
-}
-
-function isNodeEmphasized(node) {
-    return isNodeSelected(node) || isPrimaryNode(node)
-}
-
-// Estimated rendered width of the node's title text. Used to size the
-// hover pill, the topic underline, and to center the label on the node.
-function labelWidth(node) {
-    const length = Math.min(String(node.title || '').trim().length, 22)
-    return Math.max(28, length * 7.4)
-}
-
-// Geometry for the node label: glyph + title centered on the node's origin.
-// `pill` hugs the content; `box` is the visible card — the pill inflated by
-// generous mind-map padding.
-function nodeLabelGeom(node) {
-    const w = labelWidth(node)
-    const blockW = 18 + w + 18
-    const x = -blockW / 2
-    const pill = { x, y: -16, width: blockW, height: 32, rx: 10 }
-    return {
-        pill,
-        box: {
-            x: pill.x - 12,
-            y: pill.y - 8,
-            width: pill.width + 24,
-            height: pill.height + 16,
-        },
-        textX: x + 18,
-        lineX: x + 18,
-        lineY: 12,
-        lineW: w,
-    }
-}
-
-// The node's silhouette encodes its type — no icons or dots needed:
-//   Concept  -> calm rounded rectangle
-//   Resource -> chamfered corners (document/slab feel)
-//   Question -> full pill / stadium
-//   Task     -> tight corners with a clipped top-right (ticket feel)
-function nodeBoxPath(node) {
-    const b = nodeLabelGeom(node).box
-    const { x, y, width: w, height: h } = b
-    const right = x + w
-    const bottom = y + h
-
-    const roundedRect = (r) => [
-        `M ${x + r} ${y}`,
-        `H ${right - r}`,
-        `Q ${right} ${y} ${right} ${y + r}`,
-        `V ${bottom - r}`,
-        `Q ${right} ${bottom} ${right - r} ${bottom}`,
-        `H ${x + r}`,
-        `Q ${x} ${bottom} ${x} ${bottom - r}`,
-        `V ${y + r}`,
-        `Q ${x} ${y} ${x + r} ${y}`,
-        'Z',
-    ].join(' ')
-
-    switch (node.type) {
-        case 'Resource': {
-            const c = 9
-            return [
-                `M ${x + c} ${y}`,
-                `L ${right - c} ${y}`,
-                `L ${right} ${y + c}`,
-                `L ${right} ${bottom - c}`,
-                `L ${right - c} ${bottom}`,
-                `L ${x + c} ${bottom}`,
-                `L ${x} ${bottom - c}`,
-                `L ${x} ${y + c}`,
-                'Z',
-            ].join(' ')
-        }
-        case 'Question': {
-            const r = h / 2
-            return [
-                `M ${x + r} ${y}`,
-                `H ${right - r}`,
-                `A ${r} ${r} 0 0 1 ${right - r} ${bottom}`,
-                `H ${x + r}`,
-                `A ${r} ${r} 0 0 1 ${x + r} ${y}`,
-                'Z',
-            ].join(' ')
-        }
-        case 'Task': {
-            const r = 4
-            const c = 10
-            return [
-                `M ${x + r} ${y}`,
-                `H ${right - c}`,
-                `L ${right} ${y + c}`,
-                `V ${bottom - r}`,
-                `Q ${right} ${bottom} ${right - r} ${bottom}`,
-                `H ${x + r}`,
-                `Q ${x} ${bottom} ${x} ${bottom - r}`,
-                `V ${y + r}`,
-                `Q ${x} ${y} ${x + r} ${y}`,
-                'Z',
-            ].join(' ')
-        }
-        default:
-            return roundedRect(12)
-    }
-}
-
-// --- Canvas transform ---------------------------------------------------
-function clamp(value, min, max) {
-    return Math.min(Math.max(value, min), max)
-}
-
-function canvasRect() {
-    return canvasRef.value ? canvasRef.value.getBoundingClientRect() : null
-}
-
-function graphPoint(clientX, clientY) {
-    const rect = canvasRect()
-    if (!rect) return { x: 0, y: 0 }
-    return {
-        x: (clientX - rect.left - transform.x) / transform.zoom,
-        y: (clientY - rect.top - transform.y) / transform.zoom
-    }
-}
-
-function canvasCenterPoint() {
-    const rect = canvasRect()
-    if (!rect) return { x: 0, y: 0 }
-    return {
-        x: (rect.width / 2 - transform.x) / transform.zoom,
-        y: (rect.height / 2 - transform.y) / transform.zoom
-    }
-}
-
-function applyZoom(nextZoom, pivotX, pivotY) {
-    const newZoom = clamp(nextZoom, 0.3, 2.2)
-    transform.x = pivotX - (pivotX - transform.x) * (newZoom / transform.zoom)
-    transform.y = pivotY - (pivotY - transform.y) * (newZoom / transform.zoom)
-    transform.zoom = newZoom
-}
-
-function handleWheel(event) {
-    const rect = canvasRect()
-    if (!rect) return
-    const factor = event.deltaY < 0 ? 1.08 : 0.92
-    applyZoom(
-        transform.zoom * factor,
-        event.clientX - rect.left,
-        event.clientY - rect.top
-    )
-}
-
-function zoomBy(amount) {
-    const rect = canvasRect()
-    if (!rect) return
-    applyZoom(transform.zoom + amount, rect.width / 2, rect.height / 2)
-}
-
-function fitView() {
-    const rect = canvasRect()
-    if (!rect || !nodes.value.length) return
-
-    let minX = Infinity
-    let minY = Infinity
-    let maxX = -Infinity
-    let maxY = -Infinity
-
-    for (const node of nodes.value) {
-        minX = Math.min(minX, node.x - NODE_W / 2)
-        maxX = Math.max(maxX, node.x + NODE_W / 2)
-        minY = Math.min(minY, node.y - NODE_H / 2)
-        maxY = Math.max(maxY, node.y + NODE_H / 2)
-    }
-
-    const pad = 120
-    const availableW = Math.max(rect.width - pad * 2, 100)
-    const availableH = Math.max(rect.height - pad * 2, 100)
-    const graphW = Math.max(maxX - minX, NODE_W)
-    const graphH = Math.max(maxY - minY, NODE_H)
-    const zoom = clamp(Math.min(availableW / graphW, availableH / graphH), 0.35, 1.35)
-
-    transform.zoom = zoom
-    transform.x = rect.width / 2 - ((minX + maxX) / 2) * zoom
-    transform.y = rect.height / 2 - ((minY + maxY) / 2) * zoom
-}
-
-// --- Pan & node drag ----------------------------------------------------
-function onCanvasPointerDown(event) {
-    if (event.button !== 0) return
-    if (event.target.closest?.('[data-node]')) return
-    closeMenus()
-    isPanning.value = true
-    panStart.x = event.clientX - transform.x
-    panStart.y = event.clientY - transform.y
-    window.addEventListener('pointermove', onPanMove)
-    window.addEventListener('pointerup', stopPan)
-    window.addEventListener('pointercancel', stopPan)
-}
-
-function onPanMove(event) {
-    if (!isPanning.value) return
-    transform.x = event.clientX - panStart.x
-    transform.y = event.clientY - panStart.y
-}
-
-function stopPan() {
-    isPanning.value = false
-    window.removeEventListener('pointermove', onPanMove)
-    window.removeEventListener('pointerup', stopPan)
-    window.removeEventListener('pointercancel', stopPan)
-}
-
-function onCanvasPointerMove(event) {
-    if (!connecting.active || connecting.sourceId == null) return
-
-    const point = graphPoint(event.clientX, event.clientY)
-    pointerGraph.x = point.x
-    pointerGraph.y = point.y
-    pointerGraph.visible = true
-}
-
-function startNodeDrag(node, event) {
-    if (event.button !== 0) return
-    event.stopPropagation()
-    closeMenus()
-
-    // Shift-click builds a multi-selection instead of starting a drag, so two
-    // nodes can be linked with C without entering connect mode first.
-    if (event.shiftKey) {
-        if (connecting.active) cancelConnect()
-        toggleShiftSelection(node)
-        return
-    }
-
-    const point = graphPoint(event.clientX, event.clientY)
-    dragState.value = {
-        node,
-        startX: point.x,
-        startY: point.y,
-        originX: node.x,
-        originY: node.y,
-        moved: false
-    }
-
-    window.addEventListener('pointermove', onNodeDragMove)
-    window.addEventListener('pointerup', stopNodeDrag)
-    window.addEventListener('pointercancel', stopNodeDrag)
-}
-
-function onNodeDragMove(event) {
-    const state = dragState.value
-    if (!state) return
-
-    const point = graphPoint(event.clientX, event.clientY)
-    const dx = point.x - state.startX
-    const dy = point.y - state.startY
-
-    if (!state.moved && Math.hypot(dx, dy) > 4) state.moved = true
-    if (!state.moved) return
-
-    state.node.x = state.originX + dx
-    state.node.y = state.originY + dy
-}
-
-function stopNodeDrag(event, allowActivate = true) {
-    const state = dragState.value
-    dragState.value = null
-    window.removeEventListener('pointermove', onNodeDragMove)
-    window.removeEventListener('pointerup', stopNodeDrag)
-    window.removeEventListener('pointercancel', stopNodeDrag)
-
-    if (allowActivate && event?.type !== 'pointercancel' && state && !state.moved) {
-        activateNode(state.node)
-    }
-}
-
-// --- Selecting, popup & editing -----------------------------------------
-function openDetails(node) {
-    if (!node) return
-    if (connecting.active || connecting.sourceId != null) cancelConnect()
-    setSelection([node.id])
-    detailsNodeId.value = node.id
-    isEditingDetails.value = false
-    closeMenus()
-}
-
-function closeDetails() {
-    detailsNodeId.value = null
-    isEditingDetails.value = false
-}
-
-function beginEdit() {
-    const node = detailsNode.value
-    if (!node) return
-    editDraft.title = node.title
-    editDraft.description = node.description
-    editDraft.type = node.type
-    editDraft.color = node.color || ''
-    isEditingDetails.value = true
-    nextTick(() => {
-        editTitleRef.value?.focus()
-        editTitleRef.value?.select()
-    })
-}
-
-function cancelEdit() {
-    isEditingDetails.value = false
-}
-
-function saveEdit() {
-    const node = detailsNode.value
-    if (!node) return
-    const color = normalizeHexColor(editDraft.color)
-    if (editDraft.color.trim() && !color) {
-        showToast('Invalid color — use a hex value like #8CA4FF')
-        return
-    }
-    node.title = editDraft.title.trim() || 'Untitled node'
-    node.description = editDraft.description.trim()
-    node.type = editDraft.type
-    node.color = color
-    isEditingDetails.value = false
-    showToast('Node updated')
-}
-
-// --- Node creation & deletion -------------------------------------------
-function createNodeAt(point) {
-    const node = {
-        id: nextNodeId(),
-        title: 'Untitled node',
-        description: '',
-        type: 'Concept',
-        color: null,
-        x: point.x,
-        y: point.y
-    }
-    nodes.value.push(node)
-    openDetails(node)
-    beginEdit()
-    showToast('Node added')
-}
-
-function addNodeAtCenter() {
-    const center = canvasCenterPoint()
-    const offset = (nodes.value.length % 4) * 18
-    createNodeAt({ x: center.x + offset, y: center.y + offset })
-}
-
-function addNodeAt(clientX, clientY) {
-    createNodeAt(graphPoint(clientX, clientY))
-    closeMenus()
-}
-
-function deleteNode(nodeId, options = {}) {
-    const node = getNodeById(nodeId)
-    if (!node) return
-
-    nodes.value = nodes.value.filter(n => n.id !== nodeId)
-    connections.value = connections.value.filter(c => c.from !== nodeId && c.to !== nodeId)
-
-    if (selectedNodeId.value === nodeId || selectedNodeIds.value.includes(nodeId)) {
-        setSelection(selectedNodeIds.value.filter(id => id !== nodeId))
-    }
-    if (detailsNodeId.value === nodeId) closeDetails()
-    if (contextMenu.nodeId === nodeId) closeMenus()
-    if (connecting.sourceId === nodeId) connecting.sourceId = null
-    if (pendingConnection.value && (pendingConnection.value.fromId === nodeId || pendingConnection.value.toId === nodeId)) {
-        pendingConnection.value = null
-        cancelConnect()
-    }
-
-    if (!options.silent) showToast(`Deleted “${truncate(node.title, 22)}”`)
-}
-
-function deleteSelectedNodes() {
-    const ids = [...new Set([
-        ...selectedNodeIds.value,
-        ...(selectedNodeId.value != null ? [selectedNodeId.value] : [])
-    ])].filter(id => getNodeById(id))
-
-    if (!ids.length) return
-
-    ids.forEach(id => deleteNode(id, { silent: true }))
-    showToast(`Deleted ${ids.length} node${ids.length === 1 ? '' : 's'}`)
-}
-
-function duplicateNode(node, options = {}) {
-    if (!node) return null
-    const offset = options.offset || 1
-    const copy = {
-        ...node,
-        id: nextNodeId(),
-        title: `${node.title} copy`,
-        x: node.x + 48 * offset,
-        y: node.y + 48 * offset
-    }
-    nodes.value.push(copy)
-
-    const parent = getMainTopic(node.id)
-    if (parent) {
-        connections.value.push({
-            id: nextEdgeId(),
-            from: parent.node.id,
-            to: copy.id,
-            kind: 'topic'
-        })
-    }
-
-    setSelection([copy.id])
-    closeMenus()
-    if (!options.silent) showToast('Node duplicated')
-    return copy
-}
-
-function duplicateSelectedNodes() {
-    const ids = selectedNodeIds.value.length
-        ? [...selectedNodeIds.value]
-        : (selectedNodeId.value != null ? [selectedNodeId.value] : [])
-
-    const originals = ids.map(id => getNodeById(id)).filter(Boolean)
-    if (!originals.length) return
-
-    const copies = originals.map((node, index) => duplicateNode(node, {
-        silent: true,
-        offset: index + 1
-    }))
-
-    setSelection(copies.map(copy => copy.id))
-    showToast(copies.length === 1 ? 'Node duplicated' : `${copies.length} nodes duplicated`)
-}
-
-function setNodeType(node, type) {
-    if (!node) return
-    node.type = type
-    closeMenus()
-    showToast(`Type set to ${type}`)
-}
-
-function detachMainTopic(nodeId) {
-    const main = getMainTopic(nodeId)
-    if (!main) return
-    connections.value = connections.value.filter(c => c.id !== main.edge.id)
-    closeMenus()
-    showToast('Detached from main topic')
-}
-
-// --- Connections --------------------------------------------------------
-function pairConnection(a, b) {
-    return connections.value.find(c =>
-        (c.from === a && c.to === b) || (c.from === b && c.to === a)
-    )
-}
-
-function startConnect(sourceId = null) {
-    closeDetails()
-    closeMenus()
-    pendingConnection.value = null
-    connecting.active = true
-    connecting.sourceId = sourceId
-    pointerGraph.visible = false
-}
-
-function cancelConnect() {
-    connecting.active = false
-    connecting.sourceId = null
-    pendingConnection.value = null
-    pointerGraph.visible = false
-}
-
-function toggleConnect() {
-    if (pendingConnection.value) return
-
-    if (connecting.active) {
-        cancelConnect()
-        return
-    }
-
-    const selected = selectedNodeIds.value.filter(id => getNodeById(id))
-
-    if (selected.length >= 2) {
-        pendingConnection.value = { fromId: selected[0], toId: selected[1] }
-        connecting.active = false
-        connecting.sourceId = null
-        pointerGraph.visible = false
-        closeDetails()
-        closeMenus()
-        return
-    }
-
-    if (selected.length === 1) {
-        startConnect(selected[0])
-        showToast('Now click another node to connect')
-        return
-    }
-
-    startConnect()
-}
-
-function activateNode(node) {
-    if (connecting.active) {
-        if (connecting.sourceId == null) {
-            connecting.sourceId = node.id
-            return
-        }
-        if (connecting.sourceId === node.id) return
-
-        pendingConnection.value = { fromId: connecting.sourceId, toId: node.id }
-        connecting.active = false
-        connecting.sourceId = null
-        pointerGraph.visible = false
-        return
-    }
-
-    openDetails(node)
-}
-
-function setSubtopic(childId, parentId) {
-    const child = getNodeById(childId)
-    const parent = getNodeById(parentId)
-    if (!child || !parent || childId === parentId) return
-
-    // Ignore the pair being reassigned; every other topic edge still matters.
-    const withoutPair = connections.value.filter(c => !(
-        c.kind === 'topic'
-        && ((c.from === childId && c.to === parentId) || (c.from === parentId && c.to === childId))
-    ))
-
-    if (wouldCreateTopicCycle(withoutPair, parentId, childId)) {
-        showToast(`That would create a loop — “${truncate(parent.title, 18)}” is already inside “${truncate(child.title, 18)}”`)
-        return
-    }
-
-    const existingTopic = connections.value.find(c =>
-        c.kind === 'topic'
-        && ((c.from === parentId && c.to === childId) || (c.from === childId && c.to === parentId))
-    )
-
-    let keepId = existingTopic?.id
-
-    if (existingTopic) {
-        existingTopic.from = parentId
-        existingTopic.to = childId
-    } else {
-        keepId = nextEdgeId()
-        connections.value.push({ id: keepId, from: parentId, to: childId, kind: 'topic' })
-    }
-
-    connections.value = connections.value.filter(c =>
-        c.id === keepId || !(c.kind === 'topic' && c.to === childId)
-    )
-
-    showToast(`“${truncate(child.title, 18)}” is now under “${truncate(parent.title, 18)}”`)
-}
-
-function completeConnection(mode) {
-    const pending = pendingConnection.value
-    if (!pending) return
-
-    const from = getNodeById(pending.fromId)
-    const to = getNodeById(pending.toId)
-    if (!from || !to) {
-        cancelConnect()
-        return
-    }
-
-    if (mode === 'related') {
-        if (pairConnection(from.id, to.id)) {
-            showToast('Those nodes are already connected')
-        } else {
-            connections.value.push({ id: nextEdgeId(), from: from.id, to: to.id, kind: 'related' })
-            showToast('Nodes connected as related attachments')
-        }
-    } else if (mode === 'from-subtopic') {
-        setSubtopic(from.id, to.id)
-    } else if (mode === 'to-subtopic') {
-        setSubtopic(to.id, from.id)
-    }
-
-    pendingConnection.value = null
-    connecting.active = false
-    connecting.sourceId = null
-    pointerGraph.visible = false
-    setSelection([])
-}
-
-function cancelPendingConnection() {
-    pendingConnection.value = null
-    cancelConnect()
-}
-
-function removeConnection(edgeId) {
-    connections.value = connections.value.filter(c => c.id !== edgeId)
-    showToast('Connection removed')
-}
-
-// --- Context menus ------------------------------------------------------
-function openNodeMenu(node, event) {
-    event.preventDefault()
-    event.stopPropagation()
-
-    setSelection([node.id])
-    contextMenu.nodeId = node.id
-    contextMenu.x = Math.max(12, Math.min(event.clientX, window.innerWidth - 292))
-    contextMenu.y = Math.max(12, Math.min(event.clientY, window.innerHeight - 560))
-    contextMenu.open = true
-    canvasMenu.open = false
-}
-
-function openCanvasMenu(event) {
-    if (event.target.closest?.('[data-node]')) return
-    canvasMenu.x = Math.max(12, Math.min(event.clientX, window.innerWidth - 236))
-    canvasMenu.y = Math.max(12, Math.min(event.clientY, window.innerHeight - 190))
-    canvasMenu.open = true
-    contextMenu.open = false
-}
-
-function closeMenus() {
-    contextMenu.open = false
-    canvasMenu.open = false
-    shortcutsOpen.value = false
-}
-
-// --- Sidebar & disintegration -------------------------------------------
-function toggleSidebar() {
-    sidebarCollapsed.value = !sidebarCollapsed.value
-}
-
-function openDisintegrate(node) {
-    if (!node || !graph.value) return
-
-    disintegrateTarget.value = node
-    disintegrateError.value = ''
-    disintegrateForm.title = node.title
-    disintegrateForm.slug = slugify(node.title)
-    disintegrateForm.description = `Part of “${graph.value.title}”.`
-    disintegrateForm.includeDescendants = true
-    disintegrateForm.includeRelated = true
-    disintegrateForm.removeFromSource = false
-    disintegrateForm.downloadFile = true
-    disintegrateForm.openAfter = true
-
-    closeMenus()
-    if (detailsNodeId.value === node.id) closeDetails()
-    nextTick(() => disintegrateTitleRef.value?.focus())
-}
-
-function closeDisintegrate() {
-    disintegrateTarget.value = null
-    disintegrateError.value = ''
-}
-
-function confirmDisintegrate() {
-    if (disintegrating.value || !disintegrateTarget.value || !graph.value) return
-
-    let payload
-    try {
-        payload = buildDisintegrationGraph(graph.value, disintegrateTarget.value.id, {
-            title: disintegrateForm.title,
-            slug: disintegrateSlugPreview.value,
-            description: disintegrateForm.description,
-            includeDescendants: disintegrateForm.includeDescendants,
-            includeRelated: disintegrateForm.includeRelated,
-        })
-    } catch (error) {
-        disintegrateError.value = error instanceof Error ? error.message : 'That branch could not be split.'
-        return
-    }
-
-    disintegrating.value = true
-    try {
-        const created = importGraph(payload)
-        const removed = new Set(payload.sourceNodeIds.map(id => String(id)))
-
-        if (disintegrateForm.removeFromSource) {
-            nodes.value = nodes.value.filter(node => !removed.has(String(node.id)))
-            connections.value = connections.value.filter(edge => (
-                !removed.has(String(edge.from)) && !removed.has(String(edge.to))
-            ))
-            setSelection(selectedNodeIds.value.filter(id => !removed.has(String(id))))
-            if (detailsNodeId.value != null && removed.has(String(detailsNodeId.value))) closeDetails()
-            persistGraph()
-        }
-
-        if (disintegrateForm.downloadFile) downloadGraphFile(created)
-
-        const suffix = disintegrateForm.removeFromSource ? ' and removed from this graph' : ''
-        showToast(`Disintegrated “${truncate(created.title, 22)}”${suffix}`)
-        closeDisintegrate()
-
-        if (disintegrateForm.openAfter) router.push(`/dashboard/${created.slug}`)
-    } finally {
-        disintegrating.value = false
-    }
-}
-
-function deleteFromContext() {
-    const nodeId = contextMenu.nodeId
-    closeMenus()
-    if (nodeId != null) deleteNode(nodeId)
-}
-
-// --- Layout -------------------------------------------------------------
-function autoArrange() {
-    if (!nodes.value.length) return
-
-    const ids = nodes.value.map(node => node.id)
-    const idSet = new Set(ids)
-    const children = new Map(ids.map(id => [id, []]))
-    const parents = new Map(ids.map(id => [id, []]))
-    const indegree = new Map(ids.map(id => [id, 0]))
-    const seenEdges = new Set()
-
-    // Build the topic forest. Duplicate topic edges are ignored.
-    for (const edge of connections.value) {
-        if (edge.kind !== 'topic') continue
-        if (!idSet.has(edge.from) || !idSet.has(edge.to) || edge.from === edge.to) continue
-
-        const key = `${edge.from}:${edge.to}`
-        if (seenEdges.has(key)) continue
-        seenEdges.add(key)
-
-        children.get(edge.from).push(edge.to)
-        parents.get(edge.to).push(edge.from)
-        indegree.set(edge.to, indegree.get(edge.to) + 1)
-    }
-
-    // Kahn's topological sort, also tracking each node's longest-path layer:
-    // every child sits one row below its deepest parent.
-    const level = new Map(ids.map(id => [id, 0]))
-    const queue = ids.filter(id => indegree.get(id) === 0)
-    const order = []
-    let head = 0
-
-    while (head < queue.length) {
-        const id = queue[head]
-        head += 1
-        order.push(id)
-
-        for (const childId of children.get(id) || []) {
-            level.set(childId, Math.max(level.get(childId) || 0, (level.get(id) || 0) + 1))
-
-            const remaining = (indegree.get(childId) || 0) - 1
-            indegree.set(childId, remaining)
-            if (remaining === 0) queue.push(childId)
-        }
-    }
-
-    // Defensive fallback for legacy data that still contains a cycle.
-    const settled = new Set(order)
-    const leftovers = ids.filter(id => !settled.has(id))
-    const fallbackLevel = order.reduce((max, id) => Math.max(max, level.get(id) || 0), 0) + 1
-    leftovers.forEach(id => level.set(id, fallbackLevel))
-
-    const layers = []
-    for (const id of ids) {
-        const row = level.get(id) || 0
-        if (!layers[row]) layers[row] = []
-        layers[row].push(id)
-    }
-    for (let row = 0; row < layers.length; row += 1) {
-        if (!layers[row]) layers[row] = []
-    }
-
-    // Seed every row from the current horizontal order, preserving as much of
-    // the user's arrangement as possible before reducing crossings.
-    layers.forEach(layer => layer.sort((a, b) => {
-        const nodeA = getNodeById(a)
-        const nodeB = getNodeById(b)
-        return (nodeA?.x || 0) - (nodeB?.x || 0) || a - b
-    }))
-
-    const indexInLayer = new Map()
-
-    function refreshIndexes() {
-        layers.forEach(layer => layer.forEach((id, index) => indexInLayer.set(id, index)))
-    }
-
-    function barycenter(id, neighbours) {
-        const positions = (neighbours.get(id) || [])
-            .map(neighbourId => indexInLayer.get(neighbourId))
-            .filter(position => position != null)
-
-        if (!positions.length) return null
-        return positions.reduce((total, position) => total + position, 0) / positions.length
-    }
-
-    function orderLayer(row, neighbours) {
-        const scored = layers[row].map((id, index) => ({
-            id,
-            index,
-            score: barycenter(id, neighbours),
-        }))
-
-        scored.sort((a, b) => {
-            if (a.score == null && b.score == null) return a.index - b.index
-            if (a.score == null) return 1
-            if (b.score == null) return -1
-            return a.score - b.score || a.index - b.index
-        })
-
-        layers[row] = scored.map(item => item.id)
-        layers[row].forEach((id, index) => indexInLayer.set(id, index))
-    }
-
-    refreshIndexes()
-
-    // Alternate downward/upward sweeps, ordering first by parents and then by
-    // children. This is the classic barycenter crossing-reduction heuristic.
-    for (let sweep = 0; sweep < 4; sweep += 1) {
-        if (sweep % 2 === 0) {
-            for (let row = 1; row < layers.length; row += 1) {
-                orderLayer(row, parents)
-            }
-        } else {
-            for (let row = layers.length - 2; row >= 0; row -= 1) {
-                orderLayer(row, children)
-            }
-        }
-    }
-
-    const columnWidth = 235
-    const rowHeight = 165
-
-    layers.forEach((layer, row) => {
-        layer.forEach((id, index) => {
-            const node = getNodeById(id)
-            if (!node) return
-            node.x = (index - (layer.length - 1) / 2) * columnWidth
-            node.y = row * rowHeight
-        })
-    })
-
-    nextTick(fitView)
-    closeMenus()
-    showToast('Layout arranged')
-}
-
-// --- Persistence --------------------------------------------------------
-function persistGraph() {
-    if (!graph.value) return
-
-    clearTimeout(saveTimer)
-    saveGraph(slug.value, {
-        title: graph.value.title,
-        description: graph.value.description,
-        nodes: graph.value.nodes,
-        connections: graph.value.connections,
-        view: { x: transform.x, y: transform.y, zoom: transform.zoom }
-    })
-    saveState.value = 'saved'
-}
-
-function scheduleSave() {
-    if (!graph.value) return
-    saveState.value = 'saving'
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(persistGraph, 350)
-}
-
-function onVisibilityChange() {
-    if (document.visibilityState === 'hidden') persistGraph()
-}
-
-watch(
-    () => graph.value
-        ? [graph.value.title, graph.value.description, graph.value.nodes, graph.value.connections]
-        : null,
-    scheduleSave,
-    { deep: true }
-)
-
-watch(transform, scheduleSave, { deep: true })
-
-watch(slug, () => {
-    setSelection([])
-    closeDetails()
-    cancelConnect()
-    shortcutsOpen.value = false
-})
-
-// --- Graph metadata -----------------------------------------------------
-function beginTitleEdit() {
-    if (!graph.value) return
-    graphTitleDraft.value = graph.value.title
-    isEditingGraphTitle.value = true
-    nextTick(() => {
-        titleInputRef.value?.focus()
-        titleInputRef.value?.select()
-    })
-}
-
-function saveTitle() {
-    if (!graph.value) return
-    graph.value.title = graphTitleDraft.value.trim() || 'Untitled graph'
-    isEditingGraphTitle.value = false
-    persistGraph()
-    showToast('Graph renamed')
-}
-
-function cancelTitleEdit() {
-    isEditingGraphTitle.value = false
-}
-
-function exportFlowchart() {
-    if (!graph.value) return
-    persistGraph()
-    downloadGraphFile(graph.value)
-    showToast('Graph exported as a .fl file')
-}
-
-// --- Helpers ------------------------------------------------------------
-function showToast(message) {
-    toast.value = message
-    clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => {
-        toast.value = ''
-    }, 2400)
-}
-
-function isTypingTarget(target) {
-    const tag = target?.tagName?.toLowerCase()
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable
-}
-
-function editSelectedNode() {
-    const node = selectedNode.value
-    if (!node) return
-    if (detailsNodeId.value !== node.id) openDetails(node)
-    beginEdit()
-}
-
-function onKeyDown(event) {
-    if (event.key === 'Escape') {
-        if (disintegrateTarget.value) {
-            closeDisintegrate()
-        } else if (shortcutsOpen.value) {
-            shortcutsOpen.value = false
-        } else if (contextMenu.open || canvasMenu.open) {
-            closeMenus()
-        } else if (pendingConnection.value) {
-            cancelPendingConnection()
-        } else if (connecting.active) {
-            cancelConnect()
-        } else if (isEditingGraphTitle.value) {
-            cancelTitleEdit()
-        } else if (detailsNodeId.value != null) {
-            if (isEditingDetails.value) cancelEdit()
-            else closeDetails()
-        } else if (selectedNodeId.value != null || selectedNodeIds.value.length) {
-            setSelection([])
-        }
-        return
-    }
-
-    if (event.repeat) return
-
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault()
-        if (graph.value) {
-            persistGraph()
-            showToast('Graph saved')
-        }
-        return
-    }
-
-    if (isTypingTarget(event.target)) return
-
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
-        if (pendingConnection.value || shortcutsOpen.value) return
-        event.preventDefault()
-        duplicateSelectedNodes()
-        return
-    }
-
-    // Plain shortcuts should not fire while a modal or popover owns the screen.
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (pendingConnection.value || shortcutsOpen.value || disintegrateTarget.value) return
-
-    switch (event.key.toLowerCase()) {
-        case 'n':
-            event.preventDefault()
-            addNodeAtCenter()
-            break
-        case 'c':
-            event.preventDefault()
-            toggleConnect()
-            break
-        case 'f':
-            event.preventDefault()
-            fitView()
-            break
-        case 'a':
-            event.preventDefault()
-            autoArrange()
-            break
-        case '\\':
-            event.preventDefault()
-            toggleSidebar()
-            break
-        case 'enter':
-            // Let a focused button/link handle its own activation.
-            if (event.target?.closest?.('button, a')) break
-            if (selectedNode.value) {
-                event.preventDefault()
-                editSelectedNode()
-            }
-            break
-        case 'delete':
-        case 'backspace':
-            if (selectedNodeId.value != null || selectedNodeIds.value.length) {
-                event.preventDefault()
-                deleteSelectedNodes()
-            }
-            break
-    }
-}
-
-watch(sidebarCollapsed, (collapsed) => {
-    if (!import.meta.client) return
-    try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0')
-    } catch {
-        // A blocked storage API should never break the editor.
-    }
-})
-
-onMounted(() => {
-    try {
-        sidebarCollapsed.value = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
-    } catch {
-        sidebarCollapsed.value = false
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('beforeunload', persistGraph)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-
-    if (graph.value?.view) {
-        Object.assign(transform, graph.value.view)
-    } else {
-        nextTick(fitView)
-    }
-})
-
-onUnmounted(() => {
-    window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('beforeunload', persistGraph)
-    document.removeEventListener('visibilitychange', onVisibilityChange)
-    stopPan()
-    stopNodeDrag(null, false)
-    clearTimeout(toastTimer)
-    clearTimeout(saveTimer)
-    persistGraph()
-})
 </script>
 
 <template>
@@ -1751,6 +277,7 @@ onUnmounted(() => {
                     </div>
                 </div>
             </header>
+
             <transition enter-active-class="transition duration-150 ease-out"
                 enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
                 leave-to-class="-translate-y-1 opacity-0">
@@ -1819,7 +346,7 @@ onUnmounted(() => {
                         <!-- Meaningful Node Monogram Rail -->
                         <div class="app-scroll flex-1 space-y-1 overflow-y-auto overflow-x-visible px-1.5 py-2"
                             @wheel.stop>
-                            <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
+                            <button v-for="node in filteredNodes" :key="node.id" @click.stop="openDetails(node)"
                                 :aria-label="node.title"
                                 class="group relative flex h-9 w-full items-center justify-center rounded-lg transition-colors"
                                 :class="selectedNodeId === node.id ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'">
@@ -1924,7 +451,7 @@ onUnmounted(() => {
                             </div>
 
                             <div class="space-y-0.5">
-                                <button v-for="node in filteredNodes" :key="node.id" @click="openDetails(node)"
+                                <button v-for="node in filteredNodes" :key="node.id" @click.stop="openDetails(node)"
                                     class="group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors"
                                     :class="selectedNodeId === node.id ? 'bg-white/[0.08] text-white' : 'text-white/70 hover:bg-white/[0.04]'">
 
@@ -1996,6 +523,7 @@ onUnmounted(() => {
                             <g v-for="node in nodes" :key="node.id" data-node
                                 class="group pointer-events-auto cursor-pointer"
                                 :transform="`translate(${node.x} ${node.y})`" @pointerdown="startNodeDrag(node, $event)"
+                                @dblclick.stop="onNodeDoubleClick(node)"
                                 @contextmenu.prevent.stop="openNodeMenu(node, $event)">
                                 <title>{{ node.title }} · {{ node.type }} · {{ degree(node.id) }} {{ degree(node.id) ===
                                     1 ? 'link' :
@@ -2004,11 +532,9 @@ onUnmounted(() => {
                                 <!-- Node card: the silhouette itself encodes the type.
                                      Dark base + accent tint/border, mind-map padding. -->
                                 <path :d="nodeBoxPath(node)" fill="#111113" fill-opacity="0.92" />
-                                <path :d="nodeBoxPath(node)"
-                                    :fill="nodeAccent(node)"
+                                <path :d="nodeBoxPath(node)" :fill="nodeAccent(node)"
                                     :fill-opacity="isNodeSelected(node) ? 0.14 : (isTopLevelTopic(node) ? 0.09 : 0.05)"
-                                    :stroke="nodeAccent(node)"
-                                    :stroke-width="isNodeSelected(node) ? 1.5 : 1"
+                                    :stroke="nodeAccent(node)" :stroke-width="isNodeSelected(node) ? 1.5 : 1"
                                     :stroke-opacity="isNodeSelected(node) ? 0.85 : 0.35"
                                     class="transition-all duration-150 group-hover:[stroke-opacity:0.7] group-hover:[fill-opacity:0.11]" />
 
@@ -2190,20 +716,6 @@ onUnmounted(() => {
                                     </div>
 
                                     <div>
-                                        <label :class="fieldLabelClass">Type</label>
-                                        <div class="grid grid-cols-4 gap-2">
-                                            <button v-for="type in nodeTypes" :key="type" @click="editDraft.type = type"
-                                                class="flex items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors"
-                                                :class="editDraft.type === type
-                                                    ? 'border-white/25 bg-white/[0.06] text-white'
-                                                    : 'border-white/[0.06] bg-[#0B0C10] text-white/40 hover:border-white/[0.12] hover:text-white/70'">
-                                                <TypeGlyph :type="type" class="h-3 w-3" />
-                                                {{ type }}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div>
                                         <label :class="fieldLabelClass">Color</label>
                                         <div class="flex items-center gap-2.5">
                                             <input type="color" :value="editDraft.color || typeColor(editDraft.type)"
@@ -2224,84 +736,44 @@ onUnmounted(() => {
                                     </div>
                                 </div>
 
-                                <!-- VIEW MODE -->
-                                <div v-else class="space-y-8">
+                                <!-- VIEW MODE: decluttered - focus on heading + description -->
+                                <div v-else class="space-y-4 max-w-none">
 
-                                    <!-- 1. HERO: Title + Description -->
-                                    <div>
-                                        <h2 class="break-words text-[24px] font-semibold tracking-[-0.02em] text-white">
+                                    <!-- 1. HERO: Title with type badge -->
+                                    <div class="flex items-start gap-2">
+                                        <h2
+                                            class="break-words flex-1 text-[24px] font-semibold tracking-[-0.02em] text-white self-start">
                                             {{ detailsNode.title }}
                                         </h2>
 
-                                        <div class="mt-5">
-                                            <p v-if="detailsNode.description"
-                                                class="max-w-[62ch] whitespace-pre-line text-[16px] leading-[1.8] text-white/90">
-                                                {{ detailsNode.description }}
-                                            </p>
-                                            <div v-else @click="beginEdit"
-                                                class="cursor-pointer rounded-xl border border-dashed border-white/[0.1] bg-[#0B0C10]/60 px-5 py-5 text-[13px] text-white/40 transition-colors hover:border-white/[0.2] hover:text-white/70">
-                                                No notes added yet. Click to add a description…
-                                            </div>
-                                        </div>
+                                        <!-- Node type badge -->
+                                        <TypeGlyph :type="detailsNode.type" :color="nodeAccent(detailsNode)"
+                                            class="h-6 w-6 flex-shrink-0 shrink-0 text-white/40" />
                                     </div>
 
-                                    <!-- 2. SECONDARY: Connected Nodes -->
-                                    <div class="border-t border-white/[0.06] pt-6">
-                                        <div class="mb-3 flex items-center justify-between">
-                                            <span
-                                                class="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">
-                                                Connected Nodes
-                                            </span>
-                                            <span class="font-mono text-[10px] text-white/30">
-                                                {{ detailsAttachments.length }}
-                                            </span>
-                                        </div>
+                                    <!-- 2. Description with Markdown support -->
+                                    <div v-if="detailsNode.description" v-html="renderMarkdown(detailsNode.description)"
+                                        class="md-body mt-3 text-[16px] leading-[1.8] text-white/90">
+                                    </div>
+                                    <div v-else @click="beginEdit"
+                                        class="mt-3 cursor-pointer text-sm italic text-white/40 transition-colors hover:text-white/60">
+                                        Click to add a description…
+                                    </div>
 
-                                        <div v-if="detailsAttachments.length"
-                                            class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                            <button v-for="item in detailsAttachments" :key="item.edgeId"
-                                                @click="openDetails(item.node)"
-                                                class="group flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#0B0C10] px-3.5 py-2.5 text-left transition-colors hover:border-white/[0.18] hover:bg-[#151821]">
-                                                <div class="min-w-0 pr-2">
-                                                    <div class="flex items-center gap-2">
-                                                        <TypeGlyph :type="item.node.type" :color="nodeAccent(item.node)"
-                                                            class="h-2.5 w-2.5" />
-                                                        <span
-                                                            class="truncate text-[13px] font-medium text-white/80 group-hover:text-white">
-                                                            {{ item.node.title }}
-                                                        </span>
-                                                    </div>
-                                                    <span class="mt-0.5 block pl-3.5 text-[10px] text-white/35">
-                                                        {{ item.relation === 'Related' ? 'Related' : item.relation ===
-                                                            'Subtopic' ?
-                                                            'Subtopic' : 'Main topic' }}
-                                                    </span>
-                                                </div>
-
-                                                <ArrowRight
-                                                    class="h-3.5 w-3.5 shrink-0 text-white/20 transition-transform group-hover:translate-x-0.5 group-hover:text-white/60"
+                                    <!-- 3. Compact connection summary -->
+                                    <div v-if="detailsAttachments.length > 0 || detailsMainTopic"
+                                        class="mt-3 flex flex-col gap-2 text-[10px] text-white/40">
+                                        <template v-if="detailsMainTopic">
+                                            <div class="flex items-center gap-2">
+                                                <CornerDownRight class="h-2 w-2 shrink-0 text-white/25"
                                                     :stroke-width="1.8" />
-                                            </button>
-                                        </div>
-
-                                        <p v-else class="text-[12px] leading-relaxed text-white/30">
-                                            No links yet. Press <span class="text-white/50">C</span> with this node
-                                            selected, then click another — or shift-click two nodes and press
-                                            <span class="text-white/50">C</span>.
-                                        </p>
-                                    </div>
-
-                                    <!-- 3. TERTIARY: Metadata (type, link count) -->
-                                    <div class="flex items-center gap-2 text-[11px] text-white/30">
-                                        <span class="flex items-center gap-1.5">
-                                            <TypeGlyph :type="detailsNode.type" :color="nodeAccent(detailsNode)"
-                                                class="h-2.5 w-2.5" />
-                                            {{ detailsNode.type }}
-                                        </span>
-                                        <span class="h-0.5 w-0.5 shrink-0 rounded-full bg-white/20"></span>
-                                        <span>
-                                            {{ detailsConnectionCount }} {{ detailsConnectionCount === 1 ? 'link' :
-                                                'links' }}
+                                                <span class="truncate"> parent: {{ detailsMainTopic.node.title }}</span>
+                                            </div>
+                                        </template>
+                                        <span v-if="detailsAttachments.length > 0">
+                                            {{ detailsAttachments.length }} {{ detailsAttachments.length === 1 ?
+                                                'connection' :
+                                                'connections' }}
                                         </span>
                                     </div>
                                 </div>
@@ -2824,3 +1296,95 @@ onUnmounted(() => {
         </section>
     </ClientOnly>
 </template>
+
+<style scoped>
+    /* The Markdown HTML is injected with v-html, so child selectors need :deep(). */
+    .md-body :deep(p) {
+        margin: 0.6em 0;
+    }
+
+    .md-body :deep(p:first-child) {
+        margin-top: 0;
+    }
+
+    .md-body :deep(p:last-child) {
+        margin-bottom: 0;
+    }
+
+    .md-body :deep(a) {
+        color: #60a5fa;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+    .md-body :deep(strong) {
+        font-weight: 600;
+    }
+
+    .md-body :deep(ul),
+    .md-body :deep(ol) {
+        margin: 0.5rem 0;
+        padding-left: 1.25rem;
+    }
+
+    .md-body :deep(ul) {
+        list-style: disc;
+    }
+
+    .md-body :deep(ol) {
+        list-style: decimal;
+    }
+
+    .md-body :deep(li) {
+        margin: 0.25rem 0;
+    }
+
+    .md-body :deep(li::marker) {
+        color: rgba(255, 255, 255, 0.45);
+    }
+
+    .md-body :deep(code) {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.875em;
+        color: rgba(255, 255, 255, 0.4);
+    }
+
+    .md-body :deep(pre) {
+        margin: 0.75rem 0;
+        padding: 0.75rem 1rem;
+        overflow-x: auto;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 0.5rem;
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .md-body :deep(pre code) {
+        color: rgba(255, 255, 255, 0.85);
+        font-size: 0.8125em;
+    }
+
+    .md-body :deep(hr) {
+        margin: 1rem 0;
+        border: 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .md-body :deep(h1),
+    .md-body :deep(h2),
+    .md-body :deep(h3),
+    .md-body :deep(h4),
+    .md-body :deep(h5),
+    .md-body :deep(h6) {
+        margin: 1.25em 0 0.5em;
+        font-size: 1.15em;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    .md-body :deep(blockquote) {
+        margin: 0.75rem 0;
+        padding-left: 1rem;
+        border-left: 2px solid rgba(255, 255, 255, 0.15);
+        color: rgba(255, 255, 255, 0.65);
+    }
+</style>
