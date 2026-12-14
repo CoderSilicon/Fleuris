@@ -753,29 +753,13 @@ useHead(() => ({
 
                                     <!-- 2. Description with Markdown support -->
                                     <div v-if="detailsNode.description" v-html="renderMarkdown(detailsNode.description)"
-                                        class="md-body mt-3 text-[16px] leading-[1.8] text-white/90">
+                                        class="md-body mt-3 text-[16px] leading-[1.8] text-slate-100/90">
                                     </div>
                                     <div v-else @click="beginEdit"
                                         class="mt-3 cursor-pointer text-sm italic text-white/40 transition-colors hover:text-white/60">
                                         Click to add a description…
                                     </div>
 
-                                    <!-- 3. Compact connection summary -->
-                                    <div v-if="detailsAttachments.length > 0 || detailsMainTopic"
-                                        class="mt-3 flex flex-col gap-2 text-[10px] text-white/40">
-                                        <template v-if="detailsMainTopic">
-                                            <div class="flex items-center gap-2">
-                                                <CornerDownRight class="h-2 w-2 shrink-0 text-white/25"
-                                                    :stroke-width="1.8" />
-                                                <span class="truncate"> parent: {{ detailsMainTopic.node.title }}</span>
-                                            </div>
-                                        </template>
-                                        <span v-if="detailsAttachments.length > 0">
-                                            {{ detailsAttachments.length }} {{ detailsAttachments.length === 1 ?
-                                                'connection' :
-                                                'connections' }}
-                                        </span>
-                                    </div>
                                 </div>
                             </div>
 
