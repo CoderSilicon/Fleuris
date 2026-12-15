@@ -39,12 +39,13 @@ const handleError = () => {
 
       <!-- Action Button -->
       <div class="mt-8 flex items-center justify-center gap-3">
-        <button
+        <UiButton
+          variant="primary-editor"
+          class="!rounded-xl !px-5 !py-2.5 !text-[12px] active:scale-[0.98]"
           @click="handleError"
-          class="inline-flex items-center gap-2 rounded-xl bg-[#4B6BFF] px-5 py-2.5 text-[12px] font-medium text-white transition-all hover:bg-[#5B78FF] active:scale-[0.98]"
         >
-          Return 
-        </button>
+          Return
+        </UiButton>
       </div>
     </div>
 

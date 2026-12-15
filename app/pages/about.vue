@@ -1,8 +1,8 @@
 
 
 <template>
-  <div class="w-full px-6 py-12 md:px-12 md:py-16 lg:px-20">
-    <header class="border-b border-neutral-300 pb-10">
+  <div class="mx-auto w-full max-w-7xl px-6 py-12 md:px-12 md:py-16">
+    <header class="rounded-3xl border border-neutral-200/70 bg-white/45 px-6 py-8 shadow-[0_1px_2px_rgba(23,25,31,0.03)] backdrop-blur-[2px] md:px-8 md:py-10">
       <h1 class="mt-4 text-4xl geist-500 tracking-tight text-[#17191F] md:text-5xl">About fleurıs</h1>
       <p class="mt-5 max-w-4xl text-base leading-relaxed text-neutral-600 geist-400 md:text-lg">
         This page is about the person behind fleurıs and the reason it was created.
@@ -13,7 +13,7 @@
       <section class="space-y-6">
         <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">About the author</h2>
 
-        <div class="border-l-2 border-[#3155D9] bg-[#3155D9]/[0.04] px-5 py-4">
+        <div class="rounded-2xl border border-[#3155D9]/15 bg-[#3155D9]/[0.05] px-5 py-4 shadow-[0_1px_1px_rgba(49,85,217,0.04)]">
           <p class="text-sm leading-relaxed text-neutral-700 geist-400 md:text-base">
            It is an <span class="geist-500 text-[#17191F]">independent project created by someone</span> who wanted a calmer, more personal way to work with ideas and concepts.
             So, instead of building another place to simply store notes, it built a space where ideas can connect to the reasons they mattered in the first place.
@@ -41,13 +41,13 @@
         </p>
 
         <div class="grid gap-4 sm:grid-cols-2">
-          <div class="border border-neutral-300 bg-white/40 p-5">
+          <div class="rounded-2xl border border-neutral-200/70 bg-white/60 p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
             <p class="text-xs uppercase tracking-[0.16em] text-[#3155D9] geist-500">The problem</p>
             <p class="mt-2 text-sm leading-relaxed text-neutral-600 geist-400">
               Lists and folders are good for storing things, but they can hide how ideas relate. Over time, notes can become a pile of separate items instead of a picture of your understanding.
             </p>
           </div>
-          <div class="border border-neutral-300 bg-white/40 p-5">
+          <div class="rounded-2xl border border-neutral-200/70 bg-white/60 p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
             <p class="text-xs uppercase tracking-[0.16em] text-[#3155D9] geist-500">The idea</p>
             <p class="mt-2 text-sm leading-relaxed text-neutral-600 geist-400">
               Put ideas on a graph so links are visible. A concept can lead to a question, a question can point to a resource, and a resource can inspire a new task — all in one place.
@@ -60,7 +60,7 @@
           It is for moments when you think, “I know I’ve seen something related to this before,” and you want a clear path back to it.
         </p>
 
-        <div class="border-l-2 border-[#8CA4FF] bg-[#8CA4FF]/[0.08] px-5 py-4">
+        <div class="rounded-2xl border border-[#8CA4FF]/20 bg-[#8CA4FF]/[0.07] px-5 py-4 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
           <p class="text-sm leading-relaxed text-neutral-700 geist-400 md:text-base">
             The heart of the project is a human one: learning and thinking are rarely straight lines. fleurıs was created to give those winding, connected paths a home that feels clear, personal, and easy to return to.
           </p>

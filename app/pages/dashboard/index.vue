@@ -273,27 +273,7 @@ function confirmDelete() {
 
   <!-- 2. Workspace Toolbar: Search | Graph Count + Actions -->
   <div class="mt-9 flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-    <div class="relative w-full sm:max-w-xs">
-      <svg
-        class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
-        />
-      </svg>
-      <input
-        v-model="searchQuery"
-        type="search"
-        placeholder="Search graphs…"
-        class="w-full rounded-lg border border-white/[0.07] bg-white/[0.02] py-1.5 pl-8 pr-3 text-[12px] text-white/85 outline-none transition-colors placeholder:text-white/25 focus:border-[#6D86FF]/60"
-      />
-    </div>
+    <UiSearchInput v-model="searchQuery" placeholder="Search graphs…" class="w-full sm:max-w-xs" />
 
     <div class="flex items-center justify-between gap-4 sm:justify-end">
       <span class="text-[12px] text-white/40 tabular-nums">
@@ -304,11 +284,7 @@ function confirmDelete() {
       <div class="h-4 w-px bg-white/[0.07]"></div>
 
       <div class="flex items-center gap-2">
-        <button
-          @click="startImport"
-          :disabled="importing"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-1.5 text-[12px] font-medium text-white/65 transition-colors hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white disabled:cursor-wait disabled:opacity-50"
-        >
+        <UiButton variant="secondary" size="sm" class="!text-[12px]" :disabled="importing" @click="startImport">
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -318,34 +294,25 @@ function confirmDelete() {
             />
           </svg>
           <span>{{ importing ? 'Importing…' : 'Import' }}</span>
-        </button>
+        </UiButton>
 
-        <button
-          @click="openCreate"
-          class="inline-flex items-center gap-1.5 rounded-lg bg-[#3155D9] px-3.5 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#3E63E8]"
-        >
+        <UiButton size="sm" class="!px-3.5 !text-[12px]" @click="openCreate">
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14m-7-7h14" />
           </svg>
           New graph
-        </button>
+        </UiButton>
       </div>
     </div>
   </div>
 
   <!-- Alerts -->
-  <p
-    v-if="storageError"
-    class="mt-5 rounded-xl border border-red-400/20 bg-red-400/[0.06] px-4 py-2.5 text-[11.5px] text-red-300/85"
-  >
+  <UiFormMessage v-if="storageError" variant="error" class="mt-5 !rounded-xl !px-4 !py-2.5">
     {{ storageError }}
-  </p>
-  <p
-    v-if="cloudError"
-    class="mt-5 rounded-xl border border-[#F5A623]/25 bg-[#F5A623]/[0.06] px-4 py-2.5 text-[11.5px] text-[#F5C877]"
-  >
+  </UiFormMessage>
+  <UiFormMessage v-if="cloudError" variant="warning" class="mt-5 !rounded-xl !px-4 !py-2.5">
     {{ cloudError }}
-  </p>
+  </UiFormMessage>
 
   <!-- 3. Graph Grid / Empty States -->
   <div
@@ -466,150 +433,84 @@ function confirmDelete() {
 </main>
 
     <!-- Create Graph Modal -->
-    <Teleport to="body">
-      <transition
-        enter-active-class="transition duration-150 ease-out"
-        enter-from-class="scale-[0.98] opacity-0"
-        leave-active-class="transition duration-100 ease-in"
-        leave-to-class="scale-[0.98] opacity-0"
-      >
-        <div v-if="createOpen" class="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" @pointerdown="closeCreate"></div>
+    <UiModal :open="createOpen" max-width="max-w-[420px]" panel-class="p-5" @close="closeCreate">
+      <h2 class="text-[16px] font-semibold text-white">New graph</h2>
+      <p class="mt-0.5 text-[11.5px] text-white/40">Create a canvas and start adding nodes.</p>
 
-          <div
-            class="relative w-full max-w-[420px] rounded-2xl border border-white/[0.08] bg-[#111113] p-5 shadow-2xl"
-            @pointerdown.stop
-          >
-            <h2 class="text-[16px] font-semibold text-white">New graph</h2>
-            <p class="mt-0.5 text-[11.5px] text-white/40">Create a canvas and start adding nodes.</p>
-
-            <form class="mt-4 space-y-3.5" @submit.prevent="submitCreate">
-              <div>
-                <label class="mb-1 block text-[11px] font-medium text-white/60">Name</label>
-                <input
-                  ref="titleInput"
-                  v-model="form.title"
-                  maxlength="80"
-                  placeholder="Systems thinking"
-                  class="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#6D86FF]/60"
-                />
-              </div>
-
-              <div>
-                <label class="mb-1 block text-[11px] font-medium text-white/60">Slug</label>
-                <div class="flex overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.03] focus-within:border-[#6D86FF]/60">
-                  <span class="flex items-center border-r border-white/[0.06] px-2.5 font-mono text-[11px] text-white/30">
-                    /dashboard/
-                  </span>
-                  <input
-                    v-model="form.slug"
-                    maxlength="64"
-                    placeholder="systems-thinking"
-                    @input="form.slugTouched = true"
-                    class="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-[12px] text-white outline-none placeholder:text-white/20"
-                  />
-                </div>
-                <p class="mt-1 truncate text-[10.5px] text-white/35">
-                  <span class="font-mono text-white/60">/dashboard/{{ slugPreview }}</span>
-                  <span v-if="graphs.some((graph) => graph.slug === slugPreview)" class="text-amber-400/80">
-                    · will auto-increment
-                  </span>
-                </p>
-              </div>
-
-              <div>
-                <label class="mb-1 block text-[11px] font-medium text-white/60">
-                  Description <span class="text-white/25">(optional)</span>
-                </label>
-                <textarea
-                  v-model="form.description"
-                  rows="2"
-                  maxlength="240"
-                  placeholder="Short note about this map…"
-                  class="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#6D86FF]/60"
-                ></textarea>
-              </div>
-
-              <p v-if="formError" class="text-[11.5px] text-red-400">{{ formError }}</p>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  @click="closeCreate"
-                  class="rounded-lg border border-white/[0.08] px-3 py-1.5 text-[11.5px] text-white/55 transition-colors hover:bg-white/[0.04] hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  :disabled="!canCreate || creating"
-                  class="rounded-lg bg-[#3155D9] px-3.5 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {{ creating ? 'Creating…' : 'Create' }}
-                </button>
-              </div>
-            </form>
-          </div>
+      <form class="mt-4 space-y-3.5" @submit.prevent="submitCreate">
+        <div>
+          <UiFieldLabel variant="form">Name</UiFieldLabel>
+          <input
+            ref="titleInput"
+            v-model="form.title"
+            maxlength="80"
+            placeholder="Systems thinking"
+            class="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#6D86FF]/60"
+          />
         </div>
-      </transition>
-    </Teleport>
+
+        <div>
+          <UiFieldLabel variant="form">Slug</UiFieldLabel>
+          <div class="flex overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.03] focus-within:border-[#6D86FF]/60">
+            <span class="flex items-center border-r border-white/[0.06] px-2.5 font-mono text-[11px] text-white/30">
+              /dashboard/
+            </span>
+            <input
+              v-model="form.slug"
+              maxlength="64"
+              placeholder="systems-thinking"
+              @input="form.slugTouched = true"
+              class="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-[12px] text-white outline-none placeholder:text-white/20"
+            />
+          </div>
+          <p class="mt-1 truncate text-[10.5px] text-white/35">
+            <span class="font-mono text-white/60">/dashboard/{{ slugPreview }}</span>
+            <span v-if="graphs.some((graph) => graph.slug === slugPreview)" class="text-amber-400/80">
+              · will auto-increment
+            </span>
+          </p>
+        </div>
+
+        <div>
+          <UiFieldLabel variant="form">
+            Description <span class="text-white/25">(optional)</span>
+          </UiFieldLabel>
+          <UiTextarea
+            v-model="form.description"
+            :rows="2"
+            maxlength="240"
+            placeholder="Short note about this map…"
+            variant="default"
+            size="sm"
+          />
+        </div>
+
+        <p v-if="formError" class="text-[11.5px] text-red-400">{{ formError }}</p>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <UiButton variant="outline" size="sm" @click="closeCreate">Cancel</UiButton>
+          <UiButton type="submit" size="sm" class="!px-3.5" :disabled="!canCreate || creating" :loading="creating">
+            {{ creating ? 'Creating…' : 'Create' }}
+          </UiButton>
+        </div>
+      </form>
+    </UiModal>
 
     <!-- Delete Graph Modal -->
-    <Teleport to="body">
-      <transition
-        enter-active-class="transition duration-150 ease-out"
-        enter-from-class="scale-[0.98] opacity-0"
-        leave-active-class="transition duration-100 ease-in"
-        leave-to-class="scale-[0.98] opacity-0"
-      >
-        <div v-if="deleteTarget" class="fixed inset-0 z-[75] flex items-center justify-center p-4">
-          <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" @pointerdown="deleteTarget = null"></div>
+    <UiModal :open="!!deleteTarget" max-width="max-w-[390px]" panel-class="p-5" z-index="z-[75]" @close="deleteTarget = null">
+      <h2 class="text-[16px] font-semibold text-white">Delete graph?</h2>
+      <p class="mt-1.5 text-[12px] leading-relaxed text-white/45">
+        Remove <span class="font-medium text-white/80">“{{ deleteTarget?.title }}”</span> and all its nodes and links? This cannot be undone.
+      </p>
 
-          <div
-            class="relative w-full max-w-[390px] rounded-2xl border border-white/[0.08] bg-[#111113] p-5 shadow-2xl"
-            @pointerdown.stop
-          >
-            <h2 class="text-[16px] font-semibold text-white">Delete graph?</h2>
-            <p class="mt-1.5 text-[12px] leading-relaxed text-white/45">
-              Remove <span class="font-medium text-white/80">“{{ deleteTarget.title }}”</span> and all its nodes and links? This cannot be undone.
-            </p>
-
-            <div class="mt-5 flex justify-end gap-2">
-              <button
-                @click="deleteTarget = null"
-                class="rounded-lg border border-white/[0.08] px-3 py-1.5 text-[11.5px] text-white/55 transition-colors hover:bg-white/[0.04] hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                @click="confirmDelete"
-                class="rounded-lg bg-red-500/85 px-3.5 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-red-500"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      </transition>
-    </Teleport>
+      <div class="mt-5 flex justify-end gap-2">
+        <UiButton variant="outline" size="sm" @click="deleteTarget = null">Cancel</UiButton>
+        <UiButton variant="danger" size="sm" class="!px-3.5" @click="confirmDelete">Delete</UiButton>
+      </div>
+    </UiModal>
 
     <!-- Toast -->
-    <Teleport to="body">
-      <transition
-        enter-active-class="transition duration-200 ease-out"
-        enter-from-class="translate-y-2 opacity-0"
-        leave-active-class="transition duration-150 ease-in"
-        leave-to-class="translate-y-2 opacity-0"
-      >
-        <div
-          v-if="toast"
-          class="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/[0.09] bg-[#18181C]/95 px-4 py-2 text-[11.5px] text-white/80 shadow-2xl backdrop-blur-xl"
-        >
-          <span class="h-1.5 w-1.5 rounded-full bg-[#6D86FF]"></span>
-          {{ toast }}
-        </div>
-      </transition>
-    </Teleport>
+    <UiToast :message="toast" />
   </section>
 </ClientOnly>
 </template>

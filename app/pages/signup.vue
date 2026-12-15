@@ -42,13 +42,8 @@ const submitting = ref(false)
 const needsConfirmation = ref(false)
 const localError = ref('')
 
-const inputClass = 'w-full rounded-lg border border-white/[0.08] bg-white/[0.035] px-3.5 py-3 text-[13px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#3155D9]/70 focus:bg-[#3155D9]/[0.06]'
-
-function tabClass(active) {
-  return active
-    ? 'rounded-md bg-white/[0.07] px-2 py-2 text-center font-medium text-white'
-    : 'rounded-md px-2 py-2 text-center text-white/40 transition-colors hover:text-white'
-}
+const tabActiveClass = 'rounded-md bg-white/[0.07] px-2 py-2 text-center font-medium text-white'
+const tabIdleClass = 'rounded-md px-2 py-2 text-center text-white/40 transition-colors hover:text-white'
 
 onMounted(() => {
   if (isAuthenticated.value) router.replace(redirect.value)
@@ -139,60 +134,45 @@ async function submit() {
     subtitle="One account, optional cloud sync, and the same quiet workspace you already know."
   >
     <div class="mb-6 grid grid-cols-3 rounded-lg border border-white/[0.07] bg-white/[0.02] p-1 text-[11px]">
-      <NuxtLink :to="loginLink" :class="tabClass(false)">
+      <NuxtLink :to="loginLink" :class="tabIdleClass">
         Sign in
       </NuxtLink>
-      <button type="button" :class="tabClass(mode === 'cloud')" @click="mode = 'cloud'">
+      <button type="button" :class="mode === 'cloud' ? tabActiveClass : tabIdleClass" @click="mode = 'cloud'">
         Create account
       </button>
-      <button type="button" :class="tabClass(mode === 'local')" @click="showLocal">
+      <button type="button" :class="mode === 'local' ? tabActiveClass : tabIdleClass" @click="showLocal">
         Local
       </button>
     </div>
 
     <template v-if="mode === 'local'">
-      <div class="mb-5 rounded-lg  px-4 py-3">
+      <div class="mb-5 rounded-lg px-4 py-3">
         <p class="text-[11px] font-medium text-white/75">Local account</p>
         <p class="mt-1 text-[10.5px] leading-relaxed text-white/35">
           Your name and graphs stay in this browser. No email, no password, no cloud copy.
         </p>
       </div>
 
-      <div
-        v-if="localError"
-        class="mb-5 bg-red-400/[0.06] px-3.5 py-3 text-[11.5px] leading-relaxed text-red-300/80"
-        role="alert"
-      >
+      <UiFormMessage v-if="localError" class="mb-5">
         {{ localError }}
-      </div>
+      </UiFormMessage>
 
       <form class="space-y-4" @submit.prevent="submitLocal">
         <div>
-          <label for="local-name" class="mb-1.5 block text-[9.5px] geist-400 tracking-[0.14em] text-white/35">
-            Your name
-          </label>
-          <input
+          <UiFieldLabel for="local-name">Your name</UiFieldLabel>
+          <UiInput
             id="local-name"
             v-model="localForm.name"
             type="text"
             autocomplete="name"
             maxlength="60"
             placeholder="What should we call you?"
-            :class="inputClass"
           />
         </div>
 
-        <button
-          type="submit"
-          :disabled="submitting"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3155D9] px-4 py-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <span
-            v-if="submitting"
-            class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-          ></span>
+        <UiButton type="submit" :loading="submitting" block size="form">
           {{ submitting ? 'Setting up…' : 'Continue to dashboard' }}
-        </button>
+        </UiButton>
       </form>
 
       <p class="mt-5 text-center text-[11px] text-white/35">
@@ -205,10 +185,7 @@ async function submit() {
 
     <template v-else>
 
-      <div
-        v-if="needsConfirmation"
-        class="rounded-lg  p-5"
-      >
+      <div v-if="needsConfirmation" class="rounded-lg p-5">
         <span class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#34D399]/25 bg-[#34D399]/10 text-[#34D399]">
           <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7.5A1.5 1.5 0 0 1 4.5 6h15A1.5 1.5 0 0 1 21 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9Z" />
@@ -221,28 +198,13 @@ async function submit() {
           Open it to finish creating your account, and we’ll bring you straight back.
         </p>
         <div class="mt-5 flex flex-wrap gap-2">
-          <NuxtLink
-            :to="loginLink"
-            class="inline-flex items-center rounded-lg bg-[#3155D9] px-3.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#3E63E8]"
-          >
-            Go to sign in
-          </NuxtLink>
-          <button
-            type="button"
-            class="inline-flex items-center rounded-lg border border-white/[0.09] bg-white/[0.025] px-3.5 py-2 text-[11px] font-medium text-white/55 transition-colors hover:border-white/[0.16] hover:text-white"
-            @click="showLocal"
-          >
-            Use a local account
-          </button>
+          <UiButton :to="loginLink" size="sm">Go to sign in</UiButton>
+          <UiButton variant="secondary" size="sm" @click="showLocal">Use a local account</UiButton>
         </div>
       </div>
 
       <template v-else>
-        <div
-          v-if="error"
-          class="mb-5 rounded-lg border border-red-400/20 bg-red-400/[0.06] px-3.5 py-3 text-[11.5px] leading-relaxed text-red-300/80"
-          role="alert"
-        >
+        <UiFormMessage v-if="error" class="mb-5">
           {{ error }}
           <NuxtLink
             v-if="accountExists"
@@ -251,51 +213,45 @@ async function submit() {
           >
             Sign in instead
           </NuxtLink>
-        </div>
+        </UiFormMessage>
 
         <form class="space-y-4" @submit.prevent="submit">
           <div>
-            <label for="signup-name" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
+            <UiFieldLabel for="signup-name">
               Name <span class="normal-case tracking-normal text-white/25">(optional)</span>
-            </label>
-            <input
+            </UiFieldLabel>
+            <UiInput
               id="signup-name"
               v-model="form.fullName"
               type="text"
               autocomplete="name"
               placeholder="How should we greet you?"
-              :class="inputClass"
             />
           </div>
 
           <div>
-            <label for="signup-email" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-              Email
-            </label>
-            <input
+            <UiFieldLabel for="signup-email">Email</UiFieldLabel>
+            <UiInput
               id="signup-email"
               v-model="form.email"
               type="email"
               autocomplete="email"
               inputmode="email"
               placeholder="you@example.com"
-              :class="inputClass"
             />
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
-              <label for="signup-password" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-                Password
-              </label>
+              <UiFieldLabel for="signup-password">Password</UiFieldLabel>
               <div class="relative">
-                <input
+                <UiInput
                   id="signup-password"
                   v-model="form.password"
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="new-password"
                   placeholder="6+ characters"
-                  :class="[inputClass, 'pr-11']"
+                  class="pr-11"
                 />
                 <button
                   type="button"
@@ -315,31 +271,20 @@ async function submit() {
             </div>
 
             <div>
-              <label for="signup-confirm" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-                Confirm
-              </label>
-              <input
+              <UiFieldLabel for="signup-confirm">Confirm</UiFieldLabel>
+              <UiInput
                 id="signup-confirm"
                 v-model="form.confirm"
                 :type="showPassword ? 'text' : 'password'"
                 autocomplete="new-password"
                 placeholder="Repeat it"
-                :class="inputClass"
               />
             </div>
           </div>
 
-          <button
-            type="submit"
-            :disabled="submitting || !isConfigured"
-            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3155D9] px-4 py-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span
-              v-if="submitting"
-              class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-            ></span>
+          <UiButton type="submit" :loading="submitting" :disabled="!isConfigured" block size="form">
             {{ submitting ? 'Creating account…' : 'Create account' }}
-          </button>
+          </UiButton>
         </form>
 
         <p class="mt-3 text-center text-[10px] leading-relaxed text-white/25">

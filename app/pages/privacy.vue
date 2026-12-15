@@ -5,17 +5,17 @@ const principles = [
   {
     title: 'Local by default',
     detail: 'A local account is all you need. Your name and graphs stay in this browser, and your thinking space feels personal and close at hand.',
-    tone: 'border-[#3155D9] bg-[#3155D9]/[0.04]',
+    tone: 'border border-[#3155D9]/15 bg-[#3155D9]/[0.05]',
   },
   {
     title: 'Cloud only when you choose',
     detail: 'Choosing a cloud account adds an optional synced copy through Supabase. Signing out returns you to the sign-in page to choose again.',
-    tone: 'border-[#34D399] bg-[#34D399]/[0.08]',
+    tone: 'border border-[#34D399]/20 bg-[#34D399]/[0.07]',
   },
   {
     title: 'Yours to take with you',
     detail: 'You can export your graphs as a file whenever you want — for backup, moving to another place, or sharing with someone you trust.',
-    tone: 'border-[#8CA4FF] bg-[#8CA4FF]/[0.08]',
+    tone: 'border border-[#8CA4FF]/20 bg-[#8CA4FF]/[0.07]',
   },
 ]
 
@@ -55,13 +55,13 @@ const reminders = [
 </script>
 
 <template>
-  <div class="w-full px-6 py-12 md:px-12 md:py-16 lg:px-20">
-    <header class="border-b border-neutral-300 pb-10">
+  <div class="mx-auto w-full max-w-7xl px-6 py-12 md:px-12 md:py-16">
+    <header class="rounded-3xl border border-neutral-200/70 bg-white/45 px-6 py-8 shadow-[0_1px_2px_rgba(23,25,31,0.03)] backdrop-blur-[2px] md:px-8 md:py-10">
       <h1 class="mt-4 text-4xl geist-500 tracking-tight text-[#17191F] md:text-5xl">Your work, your control</h1>
       <p class="mt-5 max-w-4xl text-base leading-relaxed text-neutral-600 geist-400 md:text-lg">
         fleurıs is built to feel safe and personal. It helps you keep your ideas connected without asking you to hand them over. This page explains how your work is treated, what changes when you sign in, and what you can do to look after it.
       </p>
-      <div class="mt-5 border-l-2 border-[#3155D9] bg-[#3155D9]/[0.04] px-5 py-4">
+      <div class="mt-5 rounded-2xl border border-[#3155D9]/15 bg-[#3155D9]/[0.05] px-5 py-4 shadow-[0_1px_1px_rgba(49,85,217,0.04)]">
         <p class="text-sm leading-relaxed text-neutral-700 geist-400 md:text-base">
           <span class="geist-500 text-[#17191F]">To get started:</span> create a local account with just a name. Your graphs stay in this browser, and you can save your own file copies anytime.
           <span class="geist-500 text-[#2445BB]"> A cloud account is optional</span> and only adds cloud sync between devices.
@@ -73,14 +73,14 @@ const reminders = [
       <section>
         <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">What fleurıs aims to do for you</h2>
         <div class="mt-5 grid gap-4 lg:grid-cols-3">
-          <article v-for="item in principles" :key="item.title" :class="['border-l-2 p-5', item.tone]">
+          <article v-for="item in principles" :key="item.title" :class="['rounded-2xl p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]', item.tone]">
             <h3 class="text-base geist-500 tracking-tight text-[#17191F]">{{ item.title }}</h3>
             <p class="mt-2 text-sm leading-relaxed text-neutral-700 geist-400 md:text-base">{{ item.detail }}</p>
           </article>
         </div>
       </section>
 
-      <section class="border-t border-neutral-300 pt-10">
+      <section class="pt-10">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">If you sign in</h2>
           <NuxtLink to="/documentation#accounts"
@@ -93,33 +93,33 @@ const reminders = [
           An account exists to sync graphs, nothing more. This is the information involved when you choose to use one.
         </p>
         <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <article v-for="item in accountData" :key="item.title" class="border border-neutral-300 bg-white/40 p-5">
+          <article v-for="item in accountData" :key="item.title" class="rounded-2xl border border-neutral-200/70 bg-white/60 p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
             <p class="text-xs uppercase tracking-[0.16em] text-[#3155D9] geist-500">{{ item.title }}</p>
             <p class="mt-2 text-sm leading-relaxed text-neutral-600 geist-400">{{ item.detail }}</p>
           </article>
         </div>
       </section>
 
-      <section class="border-t border-neutral-300 pt-10">
+      <section class="pt-10">
         <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">What you’re in control of</h2>
         <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <article v-for="item in controls" :key="item.title" class="border border-neutral-300 bg-white/40 p-5">
+          <article v-for="item in controls" :key="item.title" class="rounded-2xl border border-neutral-200/70 bg-white/60 p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
             <p class="text-xs uppercase tracking-[0.16em] text-[#3155D9] geist-500">{{ item.title }}</p>
             <p class="mt-2 text-sm leading-relaxed text-neutral-600 geist-400">{{ item.detail }}</p>
           </article>
         </div>
       </section>
 
-      <section class="border-t border-neutral-300 pt-10">
+      <section class="pt-10">
         <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">Good to keep in mind</h2>
         <div class="mt-5 grid gap-4 lg:grid-cols-3">
-          <div v-for="item in reminders" :key="item" class="border border-neutral-300 bg-white/40 p-5">
+          <div v-for="item in reminders" :key="item" class="rounded-2xl border border-neutral-200/70 bg-white/60 p-5 shadow-[0_1px_1px_rgba(23,25,31,0.03)]">
             <p class="text-sm leading-relaxed text-neutral-600 geist-400 md:text-base">{{ item }}</p>
           </div>
         </div>
       </section>
 
-      <section class="border-t border-neutral-300 pt-10">
+      <section class="pt-10">
         <h2 class="text-2xl geist-500 tracking-tight text-[#17191F]">A simple promise</h2>
         <p class="mt-4 max-w-4xl text-sm leading-relaxed text-neutral-600 geist-400 md:text-base">
           fleurıs is meant to help you think clearly, not to make things complicated. The goal stays the same: keep your ideas connected, keep your experience simple, and be clear and respectful about how your work is handled.

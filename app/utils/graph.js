@@ -88,6 +88,85 @@ export function uniqueSlug(base, usedSlugs = []) {
   return `${candidate}-${suffix}`
 }
 
+/**
+ * Node keys are the human-readable IDs used for internal links ([[key]]).
+ * They are short, memorable slugs that stay stable when a node is moved/edited.
+ */
+export function normalizeNodeKey(value = '') {
+  return slugify(value).slice(0, 48)
+}
+
+export function uniqueNodeKey(base, usedKeys = [], fallback = 'node') {
+  const taken = new Set((usedKeys || []).filter(Boolean))
+  const candidate = normalizeNodeKey(base) || normalizeNodeKey(fallback) || 'node'
+
+  if (!taken.has(candidate)) return candidate
+
+  let suffix = 2
+  while (taken.has(`${candidate}-${suffix}`)) suffix += 1
+  return `${candidate}-${suffix}`
+}
+
+export function ensureUniqueNodeKeys(nodes = []) {
+  const used = []
+  return (Array.isArray(nodes) ? nodes : []).map((node, index) => {
+    const key = uniqueNodeKey(node?.key || node?.title || `node-${index + 1}`, used, `node-${index + 1}`)
+    used.push(key)
+    return { ...node, key }
+  })
+}
+
+/**
+ * Resolve an internal link reference to a node.
+ * Accepts a node key, numeric/string node id, or a title/slug match.
+ */
+export function resolveNodeRef(nodes = [], ref = '') {
+  const raw = asString(ref).trim()
+  if (!raw) return null
+
+  const list = Array.isArray(nodes) ? nodes : []
+  const normalized = normalizeNodeKey(raw)
+  const lower = raw.toLowerCase()
+
+  // 1) Exact key match (preferred, stable)
+  if (normalized) {
+    const byKey = list.find((node) => node?.key === normalized)
+    if (byKey) return byKey
+  }
+
+  // 2) Explicit numeric id (legacy/internal)
+  const idMatch = raw.match(/^id:(\d+)$|^#?(\d+)$/)
+  if (idMatch) {
+    const id = Number(idMatch[1] || idMatch[2])
+    const byId = list.find((node) => Number(node?.id) === id)
+    if (byId) return byId
+  }
+
+  // 3) Exact title match (case-insensitive)
+  const byTitle = list.find((node) => asString(node?.title).trim().toLowerCase() === lower)
+  if (byTitle) return byTitle
+
+  // 4) Slugified title match (lets [[Cell Biology]] resolve even if key differs)
+  if (normalized) {
+    const byTitleSlug = list.find((node) => normalizeNodeKey(node?.title) === normalized)
+    if (byTitleSlug) return byTitleSlug
+  }
+
+  return null
+}
+
+export function nodeLinkToken(node) {
+  return node?.key || normalizeNodeKey(node?.title) || String(node?.id || '')
+}
+
+export function buildNodeLink(node, { label } = {}) {
+  const token = nodeLinkToken(node)
+  const safeLabel = asString(label).trim()
+  if (!token) return ''
+  if (safeLabel && safeLabel !== token) return `[[${token}|${safeLabel}]]`
+  return `[[${token}]]`
+}
+
 export function normalizeView(rawView) {
   const view = isObject(rawView?.view) ? rawView.view : isObject(rawView?.transform) ? rawView.transform : rawView
   if (!isObject(view)) return null
@@ -229,6 +308,7 @@ export function normalizeGraph(input, { slug: forcedSlug } = {}) {
 
   const nodes = []
   const rawIdToNodeId = new Map()
+  const usedNodeKeys = []
 
   rawNodes.forEach((rawNode, index) => {
     if (!isObject(rawNode)) return
@@ -241,10 +321,14 @@ export function normalizeGraph(input, { slug: forcedSlug } = {}) {
     const hasY = Number.isFinite(Number(rawNode.y))
     const fallbackX = ((index % 4) - 1.5) * 260
     const fallbackY = Math.floor(index / 4) * 170
+    const title = asString(rawNode.title ?? rawNode.name, '').trim() || `Untitled node ${id}`
+    const key = uniqueNodeKey(rawNode.key || title || `node-${id}`, usedNodeKeys, `node-${id}`)
+    usedNodeKeys.push(key)
 
     nodes.push({
       id,
-      title: asString(rawNode.title ?? rawNode.name, '').trim() || `Untitled node ${id}`,
+      key,
+      title,
       description: asString(rawNode.description ?? rawNode.body ?? ''),
       type: NODE_TYPES.includes(rawNode.type) ? rawNode.type : 'Concept',
       color: normalizeHexColor(rawNode.color),
@@ -401,6 +485,7 @@ export function serializeGraph(graph) {
     view: normalizeView(graph.view),
     nodes: graph.nodes.map((node) => ({
       id: node.id,
+      key: node.key || undefined,
       title: node.title,
       description: node.description ?? '',
       type: node.type,

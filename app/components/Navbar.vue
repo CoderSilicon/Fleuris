@@ -89,8 +89,8 @@ onBeforeUnmount(() => {
 <template>
   <header
     ref="header"
-    class="sticky top-0 z-40 w-full  transition-colors"
-    :class="isDark ? 'border-white/[0.07] bg-[#0c0c0d]/85' : 'border-neutral-300/70 bg-[#F5F4EF]/85'"
+    class="sticky top-0 z-40 w-full border-b backdrop-blur-md transition-colors"
+    :class="isDark ? 'border-white/[0.07] bg-[#0c0c0d]/85' : 'border-neutral-200/60 bg-[#F5F4EF]/80'"
   >
     <nav
       aria-label="Primary navigation"
@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
       <div
         v-if="mobileOpen"
         class="border-t px-6 py-4 md:hidden"
-        :class="isDark ? 'border-white/[0.07] bg-[#0c0c0d]/95' : 'border-neutral-300/70 bg-[#F5F4EF]/95'"
+        :class="isDark ? 'border-white/[0.07] bg-[#0c0c0d]/95' : 'border-neutral-200/60 bg-[#F5F4EF]/92'"
       >
         <div class="flex flex-col gap-1">
           <NuxtLink

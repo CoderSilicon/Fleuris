@@ -35,13 +35,8 @@ const needsAccount = ref(false)
 const submitting = ref(false)
 const localError = ref('')
 
-const inputClass = 'w-full rounded-lg border border-white/[0.08] bg-white/[0.035] px-3.5 py-3 text-[13px] text-white outline-none transition-colors placeholder:text-white/20 focus:border-[#3155D9]/70 focus:bg-[#3155D9]/[0.06]'
-
-function tabClass(active) {
-  return active
-    ? 'rounded-md bg-white/[0.07] px-2 py-2 text-center font-medium text-white'
-    : 'rounded-md px-2 py-2 text-center text-white/40 transition-colors hover:text-white'
-}
+const tabActiveClass = 'rounded-md bg-white/[0.07] px-2 py-2 text-center font-medium text-white'
+const tabIdleClass = 'rounded-md px-2 py-2 text-center text-white/40 transition-colors hover:text-white'
 
 onMounted(() => {
   if (isAuthenticated.value) router.replace(redirect.value)
@@ -111,13 +106,13 @@ async function submit() {
     subtitle="Pick up where you left off. Cloud sync keeps your thinking close on every device you use."
   >
     <div class="mb-6 grid grid-cols-3 rounded-lg border border-white/[0.07] bg-white/[0.02] p-1 text-[11px]">
-      <button type="button" :class="tabClass(mode === 'cloud')" @click="mode = 'cloud'">
+      <button type="button" :class="mode === 'cloud' ? tabActiveClass : tabIdleClass" @click="mode = 'cloud'">
         Sign in
       </button>
-      <NuxtLink :to="signupLink" :class="tabClass(false)">
+      <NuxtLink :to="signupLink" :class="tabIdleClass">
         Create account
       </NuxtLink>
-      <button type="button" :class="tabClass(mode === 'local')" @click="showLocal">
+      <button type="button" :class="mode === 'local' ? tabActiveClass : tabIdleClass" @click="showLocal">
         Local
       </button>
     </div>
@@ -130,41 +125,26 @@ async function submit() {
         </p>
       </div>
 
-      <div
-        v-if="localError"
-        class="mb-5 rounded-lg border border-red-400/20 bg-red-400/[0.06] px-3.5 py-3 text-[11.5px] leading-relaxed text-red-300/80"
-        role="alert"
-      >
+      <UiFormMessage v-if="localError" class="mb-5">
         {{ localError }}
-      </div>
+      </UiFormMessage>
 
       <form class="space-y-4" @submit.prevent="submitLocal">
         <div>
-          <label for="local-name" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-            Your name
-          </label>
-          <input
+          <UiFieldLabel for="local-name">Your name</UiFieldLabel>
+          <UiInput
             id="local-name"
             v-model="localForm.name"
             type="text"
             autocomplete="name"
             maxlength="60"
             placeholder="What should we call you?"
-            :class="inputClass"
           />
         </div>
 
-        <button
-          type="submit"
-          :disabled="submitting"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3155D9] px-4 py-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <span
-            v-if="submitting"
-            class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-          ></span>
+        <UiButton type="submit" :loading="submitting" block size="form">
           {{ submitting ? 'Setting up…' : 'Continue to dashboard' }}
-        </button>
+        </UiButton>
       </form>
 
       <p class="mt-5 text-center text-[11px] text-white/35">
@@ -177,11 +157,7 @@ async function submit() {
 
     <template v-else>
 
-      <div
-        v-if="error"
-        class="mb-5 rounded-lg border border-red-400/20 bg-red-400/[0.06] px-3.5 py-3 text-[11.5px] leading-relaxed text-red-300/80"
-        role="alert"
-      >
+      <UiFormMessage v-if="error" class="mb-5">
         {{ error }}
         <NuxtLink
           v-if="needsAccount"
@@ -191,39 +167,34 @@ async function submit() {
           Create an account instead
           <ArrowRight class="h-3.5 w-3.5" :stroke-width="1.8" />
         </NuxtLink>
-      </div>
+      </UiFormMessage>
 
       <form class="space-y-4" @submit.prevent="submit">
         <div>
-          <label for="login-email" class="mb-1.5 block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-            Email
-          </label>
-          <input
+          <UiFieldLabel for="login-email">Email</UiFieldLabel>
+          <UiInput
             id="login-email"
             v-model="form.email"
             type="email"
             autocomplete="email"
             inputmode="email"
             placeholder="you@example.com"
-            :class="inputClass"
           />
         </div>
 
         <div>
           <div class="mb-1.5 flex items-center justify-between">
-            <label for="login-password" class="block text-[9.5px] font-medium uppercase tracking-[0.14em] text-white/35">
-              Password
-            </label>
+            <UiFieldLabel for="login-password" class="!mb-0">Password</UiFieldLabel>
             <span class="text-[10px] text-white/25">6+ characters</span>
           </div>
           <div class="relative">
-            <input
+            <UiInput
               id="login-password"
               v-model="form.password"
               :type="showPassword ? 'text' : 'password'"
               autocomplete="current-password"
               placeholder="Your password"
-              :class="[inputClass, 'pr-12']"
+              class="pr-12"
             />
             <button
               type="button"
@@ -242,17 +213,9 @@ async function submit() {
           </div>
         </div>
 
-        <button
-          type="submit"
-          :disabled="submitting || !isConfigured"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3155D9] px-4 py-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#3E63E8] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <span
-            v-if="submitting"
-            class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-          ></span>
+        <UiButton type="submit" :loading="submitting" :disabled="!isConfigured" block size="form">
           {{ submitting ? 'Signing in…' : 'Sign in' }}
-        </button>
+        </UiButton>
       </form>
 
       <p class="mt-6 text-center text-[11px] text-white/35">

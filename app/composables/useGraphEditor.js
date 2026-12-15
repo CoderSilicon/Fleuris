@@ -9,10 +9,15 @@ import {
 } from "vue";
 import {
   buildDisintegrationGraph,
+  buildNodeLink,
   downloadGraphFile,
   NODE_TYPE_META as TYPE_META,
+  nodeLinkToken,
   normalizeHexColor,
+  normalizeNodeKey,
+  resolveNodeRef,
   slugify,
+  uniqueNodeKey,
   uniqueSlug,
   wouldCreateTopicCycle,
 } from "~/utils/graph";
@@ -684,6 +689,41 @@ export function useGraphEditor() {
     isEditingDetails.value = false;
   }
 
+  function openNodeRef(ref) {
+    const node = resolveNodeRef(nodes.value, ref);
+    if (!node) {
+      showToast(`Missing node link: ${String(ref || "").trim() || "unknown"}`);
+      return false;
+    }
+    openDetails(node);
+    return true;
+  }
+
+  function handleDescriptionClick(event) {
+    const anchor = event?.target?.closest?.("a[data-node-link]");
+    if (!anchor) return;
+    event.preventDefault();
+    const ref = anchor.getAttribute("data-node-link");
+    if (ref) openNodeRef(ref);
+  }
+
+  async function copyNodeLink(node = detailsNode.value) {
+    const target = node || detailsNode.value;
+    if (!target) return;
+    const token = nodeLinkToken(target);
+    const text = buildNodeLink(target);
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast(`Copied link ${text}`);
+        return;
+      }
+    } catch {
+      // fall through to visible fallback
+    }
+    showToast(`Link: ${text}`);
+  }
+
   function beginEdit() {
     const node = detailsNode.value;
     if (!node) return;
@@ -719,9 +759,14 @@ export function useGraphEditor() {
   }
 
   // --- Node creation & deletion -------------------------------------------
+  function nextNodeKey(base) {
+    return uniqueNodeKey(base, nodes.value.map((n) => n.key), `node-${nextNodeId()}`)
+  }
+
   function createNodeAt(point) {
     const node = {
       id: nextNodeId(),
+      key: nextNodeKey("untitled-node"),
       title: "Untitled node",
       description: "",
       type: "Concept",
@@ -793,10 +838,12 @@ export function useGraphEditor() {
   function duplicateNode(node, options = {}) {
     if (!node) return null;
     const offset = options.offset || 1;
+    const title = `${node.title} copy`;
     const copy = {
       ...node,
       id: nextNodeId(),
-      title: `${node.title} copy`,
+      key: nextNodeKey(title),
+      title,
       x: node.x + 48 * offset,
       y: node.y + 48 * offset,
     };
@@ -1647,5 +1694,10 @@ export function useGraphEditor() {
     cancelTitleEdit,
     exportFlowchart,
     renderMarkdown,
+    openNodeRef,
+    handleDescriptionClick,
+    copyNodeLink,
+    nodeLinkToken,
+    buildNodeLink,
   };
 }

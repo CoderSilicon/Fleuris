@@ -39,7 +39,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     ref="section"
-    class="mx-auto w-full max-w-7xl border-t border-neutral-300 px-6 py-24 md:px-12 md:py-36"
+    class="mx-auto w-full max-w-7xl px-6 py-20 md:px-12 md:py-28"
   >
     <div class="flex flex-col items-start">
       <p
@@ -60,13 +60,15 @@ onBeforeUnmount(() => {
         </span>
       </h2>
 
-      <NuxtLink
+      <UiButton
         v-reveal="{ delay: 0.15 }"
         :to="to"
-        class="mt-12 inline-flex items-center justify-center rounded-full bg-[#3155D9] px-8 py-5 text-sm geist-500 text-white transition-all duration-200 hover:bg-[#2744b5] active:scale-[0.98]"
+        pill
+        size="cta"
+        class="mt-12 geist-500 transition-all duration-200 hover:!bg-[#2744b5] active:scale-[0.98]"
       >
         {{ cta }}
-      </NuxtLink>
+      </UiButton>
     </div>
   </section>
 </template>

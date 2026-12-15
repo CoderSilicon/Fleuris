@@ -77,7 +77,7 @@ const {
     cancelPendingConnection, removeConnection, openNodeMenu, openCanvasMenu,
     closeMenus, toggleSidebar, openDisintegrate, closeDisintegrate,
     confirmDisintegrate, deleteFromContext, autoArrange, beginTitleEdit,
-    saveTitle, cancelTitleEdit, exportFlowchart, renderMarkdown,
+    saveTitle, cancelTitleEdit, exportFlowchart, renderMarkdown, handleDescriptionClick, copyNodeLink, nodeLinkToken,
 } = useGraphEditor()
 
 useHead(() => ({
@@ -662,17 +662,7 @@ useHead(() => ({
             </div>
 
             <!-- Node details popup -->
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-100 ease-in"
-                    leave-to-class="scale-[0.98] opacity-0">
-                    <div v-if="detailsNode" class="fixed inset-0 z-[70] flex items-center justify-center p-4">
-                        <!-- Flat, dark backdrop -->
-                        <div class="absolute inset-0 bg-[#050608]/80" @pointerdown="closeDetails"></div>
-
-                        <!-- Modal Container -->
-                        <div class="relative flex max-h-[88vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] shadow-2xl"
-                            @pointerdown.stop>
+            <UiModal :open="!!detailsNode" max-width="max-w-[640px]" surface="editor" backdrop-class="bg-[#050608]/80" panel-class="flex max-h-[88vh] flex-col" @close="closeDetails">
 
                             <!-- Top bar: quiet. Only breadcrumb + close -->
                             <div class="flex items-center justify-between px-7 pt-4">
@@ -709,6 +699,19 @@ useHead(() => ({
                                     </div>
 
                                     <div>
+                                        <label :class="fieldLabelClass">Node ID (for internal links)</label>
+                                        <div class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0B0C10] px-3.5 py-2.5 text-[12px]">
+                                            <span class="min-w-0 flex-1 truncate font-mono text-white/70">{{ detailsNode.key || nodeLinkToken(detailsNode) }}</span>
+                                            <button type="button" class="shrink-0 rounded-md border border-white/[0.08] px-2 py-1 text-[10px] font-medium text-white/55 transition-colors hover:border-white/[0.16] hover:text-white" @click="copyNodeLink(detailsNode)">
+                                                Copy link
+                                            </button>
+                                        </div>
+                                        <p class="mt-1.5 text-[10px] leading-relaxed text-white/30">
+                                            Stable ID used by links. Reference this node with <span class="font-mono text-white/45">[[{{ detailsNode.key || nodeLinkToken(detailsNode) }}]]</span>.
+                                        </p>
+                                    </div>
+
+                                    <div>
                                         <label :class="fieldLabelClass">Notes & Description</label>
                                         <textarea v-model="editDraft.description" rows="12"
                                             :class="[fieldClass, 'resize-none text-[15px] leading-[1.75]']"
@@ -741,10 +744,19 @@ useHead(() => ({
 
                                     <!-- 1. HERO: Title with type badge -->
                                     <div class="flex items-start gap-2">
-                                        <h2
-                                            class="break-words flex-1 text-[24px] font-semibold tracking-[-0.02em] text-white self-start">
-                                            {{ detailsNode.title }}
-                                        </h2>
+                                        <div class="min-w-0 flex-1">
+                                            <h2
+                                                class="break-words text-[24px] font-semibold tracking-[-0.02em] text-white">
+                                                {{ detailsNode.title }}
+                                            </h2>
+                                            <div class="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-white/35">
+                                                <span class="font-mono text-white/45">ID: {{ detailsNode.key || nodeLinkToken(detailsNode) }}</span>
+                                                <span class="h-1 w-1 rounded-full bg-white/15"></span>
+                                                <button type="button" class="font-medium text-[#8CA4FF] transition-colors hover:text-white" @click="copyNodeLink(detailsNode)">
+                                                    Copy node link
+                                                </button>
+                                            </div>
+                                        </div>
 
                                         <!-- Node type badge -->
                                         <TypeGlyph :type="detailsNode.type" :color="nodeAccent(detailsNode)"
@@ -752,8 +764,9 @@ useHead(() => ({
                                     </div>
 
                                     <!-- 2. Description with Markdown support -->
-                                    <div v-if="detailsNode.description" v-html="renderMarkdown(detailsNode.description)"
-                                        class="md-body mt-3 text-[16px] leading-[1.8] text-slate-100/90">
+                                    <div v-if="detailsNode.description" v-html="renderMarkdown(detailsNode.description, { nodes })"
+                                        class="md-body mt-3 text-[16px] leading-[1.8] text-slate-100/90"
+                                        @click="handleDescriptionClick">
                                     </div>
                                     <div v-else @click="beginEdit"
                                         class="mt-3 cursor-pointer text-sm italic text-white/40 transition-colors hover:text-white/60">
@@ -794,22 +807,9 @@ useHead(() => ({
                                     </template>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </transition>
-            </Teleport>
+            </UiModal>
             <!-- Relationship chooser -->
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-100 ease-in"
-                    leave-to-class="scale-[0.98] opacity-0">
-                    <div v-if="pendingNodes" class="fixed inset-0 z-[75] flex items-center justify-center p-4">
-                        <!-- Flat dark backdrop -->
-                        <div class="absolute inset-0 bg-[#050608]/80" @pointerdown="cancelPendingConnection"></div>
-
-                        <!-- Modal Box: Matches #111319 surface & hairline border -->
-                        <div class="relative w-full max-w-[460px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] p-6 shadow-2xl shadow-black/50"
-                            @pointerdown.stop>
+            <UiModal :open="!!pendingNodes" max-width="max-w-[460px]" surface="editor" z-index="z-[75]" backdrop-class="bg-[#050608]/80" panel-class="p-6 shadow-black/50" @close="cancelPendingConnection">
                             <div class="relative">
                                 <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
                                     Connect nodes
@@ -898,22 +898,10 @@ useHead(() => ({
                                     </button>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </transition>
-            </Teleport>
+            </UiModal>
 
             <!-- Disintegrate a node into its own graph -->
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-100 ease-in"
-                    leave-to-class="scale-[0.98] opacity-0">
-                    <div v-if="disintegrateTarget" class="fixed inset-0 z-[85] flex items-center justify-center p-4">
-                        <div class="absolute inset-0 bg-[#050608]/80 backdrop-blur-sm" @pointerdown="closeDisintegrate">
-                        </div>
-
-                        <div class="relative flex max-h-[90vh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111319] shadow-2xl shadow-black/60"
-                            @pointerdown.stop>
+            <UiModal :open="!!disintegrateTarget" max-width="max-w-[520px]" surface="editor" z-index="z-[85]" backdrop-class="bg-[#050608]/80 backdrop-blur-sm" panel-class="flex max-h-[90vh] flex-col shadow-black/60" @close="closeDisintegrate">
                             <div class="flex items-start gap-3 border-b border-white/[0.06] px-6 py-5">
                                 <span
                                     class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#4B6BFF]/25 bg-[#4B6BFF]/10 text-[#8CA4FF]">
@@ -1072,36 +1060,18 @@ useHead(() => ({
                                     </button>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </transition>
-            </Teleport>
+            </UiModal>
 
             <!-- Toast -->
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="translate-y-1.5 opacity-0" leave-active-class="transition duration-100 ease-in"
-                    leave-to-class="translate-y-1.5 opacity-0">
-                    <div v-if="toast"
-                        class="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#111319] px-4 py-2.5 text-[11.5px] font-medium text-white/85 shadow-xl shadow-black/50">
-                        <svg class="h-3.5 w-3.5 text-[#4B6BFF]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                        </svg>
-                        {{ toast }}
-                    </div>
-                </transition>
-            </Teleport>
+            <UiToast :message="toast" variant="editor" shape="card">
+              <template #icon>
+                <svg class="h-3.5 w-3.5 text-[#4B6BFF]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+              </template>
+            </UiToast>
             <!-- Node right-click menu -->
-
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-100 ease-out"
-                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-75 ease-in"
-                    leave-to-class="scale-[0.98] opacity-0">
-                    <div v-if="contextMenu.open && contextNode" class="fixed inset-0 z-[80]" @pointerdown="closeMenus"
-                        @contextmenu.prevent>
-                        <!-- Menu Container: Matches #111319 surface & hairline border -->
-                        <div class="fixed w-[260px] app-scroll max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#111319] p-1.5 shadow-2xl shadow-black/60"
-                            :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }" @pointerdown.stop>
+            <UiMenu :open="contextMenu.open && !!contextNode" :x="contextMenu.x" :y="contextMenu.y" width="w-[260px]" @close="closeMenus">
                             <!-- Node Identity Header -->
                             <div class="flex items-center gap-2.5 px-2.5 py-2.5">
                                 <TypeGlyph :type="contextNode.type" :color="nodeAccent(contextNode)"
@@ -1151,6 +1121,16 @@ useHead(() => ({
                                             d="M16 8V5a2 2 0 00-2-2H5a2 2 0 00-2 2v9a2 2 0 002 2h3" />
                                     </svg>
                                     Duplicate
+                                </button>
+
+                                <button :class="[menuItemClass, menuItemIdleClass]" @click="copyNodeLink(contextNode); closeMenus()">
+                                    <svg :class="menuIconClass" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                                            d="M10 13a5 5 0 0 0 7.07 0l3.54-3.54a5 5 0 0 0-7.07-7.07l-2.03 2.03" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                                            d="M14 11a5 5 0 0 0-7.07 0l-3.54 3.54a5 5 0 1 0 7.07 7.07l2.03-2.03" />
+                                    </svg>
+                                    Copy node link
                                 </button>
 
                                 <button :class="[menuItemClass, menuItemIdleClass]"
@@ -1235,20 +1215,10 @@ useHead(() => ({
                                 </svg>
                                 Delete node
                             </button>
-                        </div>
-                    </div>
-                </transition>
-            </Teleport>
+            </UiMenu>
 
             <!-- Canvas right-click menu -->
-            <Teleport to="body">
-                <transition enter-active-class="transition duration-100 ease-out"
-                    enter-from-class="scale-[0.98] opacity-0" leave-active-class="transition duration-75 ease-in"
-                    leave-to-class="scale-[0.98] opacity-0">
-                    <div v-if="canvasMenu.open" class="fixed inset-0 z-[80]" @pointerdown="closeMenus"
-                        @contextmenu.prevent>
-                        <div class="fixed max-h-[calc(100vh-24px)] w-[220px] overflow-y-auto rounded-2xl border border-white/[0.09] bg-[#171B24] p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl"
-                            :style="{ left: `${canvasMenu.x}px`, top: `${canvasMenu.y}px` }" @pointerdown.stop>
+            <UiMenu :open="canvasMenu.open" :x="canvasMenu.x" :y="canvasMenu.y" width="w-[220px]" appearance="canvas" @close="closeMenus">
                             <button :class="[menuItemClass, menuItemIdleClass]"
                                 @click="addNodeAt(canvasMenu.x, canvasMenu.y)">
                                 <svg :class="menuIconClass" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1273,10 +1243,7 @@ useHead(() => ({
                                 </svg>
                                 Fit to view
                             </button>
-                        </div>
-                    </div>
-                </transition>
-            </Teleport>
+            </UiMenu>
         </section>
     </ClientOnly>
 </template>
@@ -1299,6 +1266,29 @@ useHead(() => ({
         color: #60a5fa;
         text-decoration: underline;
         text-underline-offset: 2px;
+    }
+
+    .md-body :deep(.node-link) {
+        color: #a9b8ff;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(140, 164, 255, 0.45);
+        padding-bottom: 0.02em;
+        border-radius: 2px;
+        cursor: pointer;
+        transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+    }
+
+    .md-body :deep(.node-link:hover) {
+        color: #e8ecff;
+        border-bottom-color: rgba(232, 236, 255, 0.7);
+        background: rgba(140, 164, 255, 0.08);
+    }
+
+    .md-body :deep(.node-link-missing) {
+        color: rgba(255, 255, 255, 0.45);
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.25);
+        background: transparent;
+        cursor: help;
     }
 
     .md-body :deep(strong) {

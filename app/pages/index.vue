@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
 
       <div class="mt-20 grid gap-12 md:grid-cols-3">
         <div v-for="(feature, index) in features" :key="feature.num" v-reveal="{ delay: index * 0.08 }"
-          class="border-t border-neutral-300 pt-8">
+          class="rounded-2xl border border-neutral-200/70 bg-white/45 p-6 shadow-[0_1px_2px_rgba(23,25,31,0.03)]">
           <span class="text-sm tracking-wider text-[#3155D9] geist-500">{{ feature.num }}</span>
           <h3 class="mt-4 text-2xl geist-500 tracking-tight">{{ feature.title }}</h3>
           <p class="mt-4 text-sm leading-relaxed text-neutral-600 geist-400">{{ feature.desc }}</p>
