@@ -1,0 +1,14 @@
+appId: com.fleuris.app
+productName: Fleuris
+directories:
+  buildResources: build
+files:
+  - out/**
+  - package.json
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

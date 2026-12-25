@@ -1,0 +1,245 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { authErrorKind, safeRedirect } from '~/utils/auth'
+import { CLOUD_AUTH_ENABLED, useCloudHealth } from '~/composables/usePocketBase'
+
+useHead({ title: 'Create account — Fleuris' })
+
+const route = useRoute()
+const router = useRouter()
+const { signUp, isConfigured, isAuthenticated } = useAuth()
+const cloudHealth = useCloudHealth()
+const cloudDown = computed(() => !CLOUD_AUTH_ENABLED || cloudHealth.status === 'down')
+
+const redirect = computed(() => safeRedirect(route.query.redirect))
+const redirectQuery = computed(() => (route.query.redirect ? { redirect: String(route.query.redirect) } : {}))
+const loginLink = computed(() => ({
+  path: '/login',
+  query: redirectQuery.value,
+}))
+const guestLink = computed(() => ({
+  path: '/guest',
+  query: redirectQuery.value,
+}))
+const signInWithEmailLink = computed(() => ({
+  path: '/login',
+  query: {
+    ...redirectQuery.value,
+    ...(form.email ? { email: form.email } : {}),
+  },
+}))
+
+const initialEmail = Array.isArray(route.query.email) ? route.query.email[0] : route.query.email
+
+const form = reactive({
+  fullName: '',
+  email: typeof initialEmail === 'string' ? initialEmail : '',
+  password: '',
+  confirm: '',
+})
+
+const showPassword = ref(false)
+const error = ref('')
+const accountExists = ref(false)
+const submitting = ref(false)
+const needsConfirmation = ref(false)
+
+const tabActiveClass = 'rounded-md bg-white/[0.07] px-2 py-2 text-center font-medium text-white'
+const tabIdleClass = 'rounded-md px-2 py-2 text-center text-white/40 transition-colors hover:text-white'
+
+onMounted(() => {
+  if (isAuthenticated.value) router.replace(redirect.value)
+  else if (CLOUD_AUTH_ENABLED) void cloudHealth.check()
+})
+
+async function submit() {
+  if (submitting.value) return
+
+  error.value = ''
+  accountExists.value = false
+
+  if (!isConfigured.value) {
+    error.value = 'Cloud accounts are not configured.'
+    return
+  }
+
+  if (!form.email.trim()) {
+    error.value = 'Enter an email address so we can create your account.'
+    return
+  }
+
+  if (form.password.length < 6) {
+    error.value = 'Use a password with at least 6 characters.'
+    return
+  }
+
+  if (form.password !== form.confirm) {
+    error.value = 'Those passwords don’t match yet.'
+    return
+  }
+
+  submitting.value = true
+  try {
+    const result = await signUp({
+      email: form.email,
+      password: form.password,
+      fullName: form.fullName,
+    })
+
+    if (result.needsConfirmation) {
+      needsConfirmation.value = true
+      return
+    }
+
+    await router.replace(redirect.value)
+  } catch (issue) {
+    const message = issue instanceof Error ? issue.message : ''
+    error.value = message || 'Could not create your account.'
+    accountExists.value = authErrorKind(message) === 'account-exists'
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <AuthShell
+    eyebrow="FLEURIS / CREATE"
+    variant="create"
+    title="The point awaits you inside."
+    subtitle="One account, optional cloud sync, and the same quiet workspace you already know."
+  >
+    <div class="mb-6 grid grid-cols-3 rounded-lg border border-white/[0.07] bg-white/[0.02] p-1 text-[11px]">
+      <NuxtLink :to="loginLink" :class="tabIdleClass">
+        Sign in
+      </NuxtLink>
+      <span :class="tabActiveClass">Create account</span>
+      <NuxtLink :to="guestLink" :class="tabIdleClass">
+        Guest
+      </NuxtLink>
+    </div>
+
+    <AuthMaintenance v-if="cloudDown" @select-local="router.push(guestLink)" />
+
+    <template v-else>
+      <div v-if="needsConfirmation" class="rounded-lg p-5">
+        <span class="flex h-10 w-10 items-center justify-center rounded-lg border border-[#34D399]/25 bg-[#34D399]/10 text-[#34D399]">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7.5A1.5 1.5 0 0 1 4.5 6h15A1.5 1.5 0 0 1 21 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9Z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m3.5 7 8.5 6 8.5-6" />
+          </svg>
+        </span>
+        <h3 class="mt-4 text-[17px] font-medium tracking-tight text-white">Check your inbox.</h3>
+        <p class="mt-2 text-[11.5px] leading-relaxed text-white/45">
+          We sent a confirmation link to <strong class="text-white/80">{{ form.email }}</strong>.
+          Open it to finish creating your account, and we’ll bring you straight back.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-2">
+          <UiButton :to="loginLink" size="sm">Go to sign in</UiButton>
+          <UiButton variant="secondary" size="sm" :to="guestLink">Use a local account</UiButton>
+        </div>
+      </div>
+
+      <template v-else>
+        <UiFormMessage v-if="error" class="mb-5">
+          {{ error }}
+          <NuxtLink
+            v-if="accountExists"
+            :to="signInWithEmailLink"
+            class="mt-2 inline-block font-medium text-[#A8B9FF] transition-colors hover:text-white"
+          >
+            Sign in instead
+          </NuxtLink>
+        </UiFormMessage>
+
+        <form class="space-y-4" @submit.prevent="submit">
+          <div>
+            <UiFieldLabel for="signup-name">
+              Name <span class="normal-case tracking-normal text-white/25">(optional)</span>
+            </UiFieldLabel>
+            <UiInput
+              id="signup-name"
+              v-model="form.fullName"
+              type="text"
+              autocomplete="name"
+              placeholder="How should we greet you?"
+            />
+          </div>
+
+          <div>
+            <UiFieldLabel for="signup-email">Email</UiFieldLabel>
+            <UiInput
+              id="signup-email"
+              v-model="form.email"
+              type="email"
+              autocomplete="email"
+              inputmode="email"
+              placeholder="you@example.com"
+            />
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <UiFieldLabel for="signup-password">Password</UiFieldLabel>
+              <div class="relative">
+                <UiInput
+                  id="signup-password"
+                  v-model="form.password"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="6+ characters"
+                  class="pr-11"
+                />
+                <button
+                  type="button"
+                  class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-white/30 transition-colors hover:bg-white/[0.06] hover:text-white"
+                  :aria-label="showPassword ? 'Hide passwords' : 'Show passwords'"
+                  @click="showPassword = !showPassword"
+                >
+                  <svg v-if="showPassword" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.5 10.5 0 0 1 12 5c5.4 0 9 4.5 9 7 0 .9-.4 2-1.2 3.1M6.2 6.3C4.2 7.7 3 9.8 3 12c0 2.5 3.6 7 9 7 1.2 0 2.3-.2 3.3-.6" />
+                  </svg>
+                  <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M3 12s3.6-7 9-7 9 7 9 7-3.6 7-9 7-9-7-9-7Z" />
+                    <circle cx="12" cy="12" r="2.5" stroke-width="1.7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <UiFieldLabel for="signup-confirm">Confirm</UiFieldLabel>
+              <UiInput
+                id="signup-confirm"
+                v-model="form.confirm"
+                :type="showPassword ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="Repeat it"
+              />
+            </div>
+          </div>
+
+          <UiButton type="submit" :loading="submitting" :disabled="!isConfigured" block size="form">
+            {{ submitting ? 'Creating account…' : 'Create account' }}
+          </UiButton>
+        </form>
+
+        <p class="mt-3 text-center text-[10px] leading-relaxed text-white/25">
+          By creating an account you agree to the
+          <NuxtLink to="/privacy" class="text-white/45 underline underline-offset-2 hover:text-white">privacy notes</NuxtLink>.
+        </p>
+
+        <p class="mt-6 text-center text-[11px] text-white/35">
+          Already have an account?
+          <NuxtLink :to="loginLink" class="font-medium text-[#A8B9FF] transition-colors hover:text-white">
+            Sign in
+          </NuxtLink>
+          <span class="mx-1.5 text-white/20">·</span>
+          <NuxtLink :to="guestLink" class="font-medium text-[#A8B9FF] transition-colors hover:text-white">
+            Continue as guest
+          </NuxtLink>
+        </p>
+      </template>
+    </template>
+  </AuthShell>
+</template>

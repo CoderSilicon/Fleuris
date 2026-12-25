@@ -1,0 +1,24 @@
+{
+  "name": "fleuris",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Fleuris — desktop + web workspace",
+  "license": "ISC",
+  "author": "@codersilicon",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=apps/web\" \"npm run dev --workspace=apps/electron\"",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:electron": "npm run dev --workspace=apps/electron",
+    "build": "npm run build --workspaces",
+    "build:web": "npm run build --workspace=apps/web",
+    "build:electron": "npm run build --workspace=apps/electron",
+    "dist:electron": "npm run dist --workspace=apps/electron",
+    "typecheck": "npm run typecheck --workspaces",
+    "postinstall": "npm run postinstall --workspace=apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,33 @@
+# Node dependencies
+node_modules
+
+# Logs
+logs
+*.log
+debug.log
+
+# Misc
+.DS_Store
+.fleet
+.idea
+.vscode/
+
+# Local env files
+.env
+.env.*
+!.env.example
+
+# Electron app outputs
+out
+dist
+build
+
+# Nuxt dev/build outputs
+.output
+.data
+.nuxt
+.nitro
+.cache
+
+# PocketBase runtime data (database, uploads, migrations state)
+pocketbase/pb_data/
