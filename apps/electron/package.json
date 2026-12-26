@@ -59,8 +59,16 @@
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": ["nsis", "portable"],
       "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "fleuris-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "fleuris-${version}-win-${arch}-portable.${ext}"
     },
     "mac": {
       "target": ["dmg", "zip"],
@@ -69,10 +77,6 @@
     "linux": {
       "target": ["AppImage", "deb"],
       "icon": "assets/icon-1024.png"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
     }
   }
 }

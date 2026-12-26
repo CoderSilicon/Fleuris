@@ -1,53 +1,177 @@
-name: Build Installers
+name: Release
 
 on:
   push:
     tags:
-      - 'v*'
+      - '**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and release (e.g. v2.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    name: Build Windows executables
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout tag
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: 'npm'
+          node-version: 22
+          cache: npm
+
+      - name: Resolve tag and version
+        id: resolve
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not semver (expected e.g. v2.0.0 or 2.0.0)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Sync electron version with web version
+      - name: Sync package versions with tag
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        shell: bash
         run: |
-          WEB_VERSION=$(node -p "require('./apps/web/package.json').version")
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('apps/electron/package.json', 'utf8'));
-            pkg.version = '$WEB_VERSION';
-            fs.writeFileSync('apps/electron/package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
-          echo "Electron version synced to: $WEB_VERSION"
+          for pkg in package.json apps/web/package.json apps/electron/package.json; do
+            node -e "
+              const fs = require('fs');
+              const p = JSON.parse(fs.readFileSync('$pkg', 'utf8'));
+              p.version = process.env.VERSION;
+              fs.writeFileSync('$pkg', JSON.stringify(p, null, 2) + '\n');
+            "
+          done
 
-      - name: Build electron app
+      - name: Build Electron app
         run: npm run build:electron
 
-      - name: Build installers
-        run: npx electron-builder --publish never
+      - name: Package Windows executables
+        run: npm run dist:win -- --publish never
+        working-directory: apps/electron
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
 
-      - name: Upload installers artifact
+      - name: Upload executables
         uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ matrix.os }}
-          path: apps/electron/dist/*
+          name: windows-executables
+          path: apps/electron/dist/*.exe
+          if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Create GitHub Release
+    needs: build-windows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.build-windows.outputs.tag }}
+
+      - name: Download executables
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-executables
+          path: release-files
+
+      - name: Create source archive and release docs
+        env:
+          VERSION: ${{ needs.build-windows.outputs.version }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-files
+
+          # Tracked files of the tagged commit only (no node_modules, out/, dist/, .env.*)
+          git archive --format=zip --output="release-files/fleuris-${VERSION}-source.zip" HEAD
+
+          cp LICENSE release-files/LICENSE.txt
+          cp CHANGELOG.md release-files/CHANGELOG.txt
+
+          {
+            echo "FLEURIS ${VERSION}"
+            echo "========================================"
+            echo ""
+            echo "Release tag : ${TAG}"
+            echo "Commit      : $(git rev-parse HEAD)"
+            echo "Built (UTC) : $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo ""
+            echo "WHAT'S INCLUDED"
+            echo "---------------"
+            echo "  fleuris-${VERSION}-win-x64-setup.exe     Windows installer (NSIS)"
+            echo "  fleuris-${VERSION}-win-x64-portable.exe  Windows portable executable"
+            echo "  fleuris-${VERSION}-source.zip            Full source code for this tag"
+            echo "  README.txt                               This file"
+            echo "  LICENSE.txt                              ISC License"
+            echo "  CHANGELOG.txt                            Release history"
+            echo "  SHA256SUMS.txt                           Checksums for the files above"
+            echo ""
+            echo "GETTING STARTED"
+            echo "---------------"
+            echo "Windows: run the setup installer, or run the portable .exe directly."
+            echo ""
+            echo "From source (Node.js 22+):"
+            echo "  npm ci"
+            echo "  npm run dev"
+            echo "  npm run dist:electron"
+            echo ""
+            echo "VERIFY DOWNLOADS"
+            echo "----------------"
+            echo "  Linux/macOS : sha256sum -c SHA256SUMS.txt"
+            echo "  PowerShell  : Get-FileHash <file> -Algorithm SHA256"
+            echo ""
+            echo "More info: https://github.com/CoderSilicon/Fleuris"
+          } > release-files/README.txt
+
+          (
+            cd release-files
+            sha256sum *.exe *.zip README.txt LICENSE.txt CHANGELOG.txt > SHA256SUMS.txt
+          )
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+          VERSION: ${{ needs.build-windows.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+          else
+            gh release create "$TAG" release-files/* \
+              --title "Fleuris $VERSION" \
+              --generate-notes
+          fi

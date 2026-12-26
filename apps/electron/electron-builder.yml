@@ -15,6 +15,7 @@ win:
   icon: assets/icon.ico
   target:
     - nsis
+    - portable
 mac:
   icon: assets/icon.icns
   target:
@@ -28,3 +29,6 @@ linux:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  artifactName: fleuris-${version}-win-${arch}-setup.${ext}
+portable:
+  artifactName: fleuris-${version}-win-${arch}-portable.${ext}

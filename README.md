@@ -111,3 +111,19 @@ To refresh the version:
 ```sh
 git rev-list --count HEAD
 ```
+
+## Releases
+
+Pushing a semver tag (for example `v2.0.0` or `2.0.0`) triggers `.github/workflows/release.yml`, which builds the Windows executables and publishes a GitHub Release containing:
+
+- `fleuris-<version>-win-x64-setup.exe` — NSIS installer
+- `fleuris-<version>-win-x64-portable.exe` — standalone portable executable
+- `fleuris-<version>-source.zip` — complete source tree for the tag
+- `README.txt`, `LICENSE.txt`, `CHANGELOG.txt`, and `SHA256SUMS.txt`
+
+```sh
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+The version in the release filenames comes from the tag (with a leading `v` stripped). You can also trigger the workflow manually from the **Actions** tab by supplying an existing tag.
