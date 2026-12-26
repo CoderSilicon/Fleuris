@@ -37,7 +37,5 @@
     {
       "path": "./.nuxt/tsconfig.node.json"
     }
-  ],
-  "include": ["app/**/*.ts", "app/**/*.vue", "app/**/*.d.ts", "server/**/*.ts", "nuxt.config.ts"],
-  "exclude": ["node_modules", ".nuxt", ".output", ".data"]
+  ]
 }

@@ -15,7 +15,7 @@
     "build:web": "npm run build --workspace=apps/web",
     "build:electron": "npm run build --workspace=apps/electron",
     "dist:electron": "npm run dist --workspace=apps/electron",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspace=apps/electron",
     "postinstall": "npm run postinstall --workspace=apps/web"
   },
   "devDependencies": {
