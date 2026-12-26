@@ -226,7 +226,7 @@ async function submit() {
 
         <p class="mt-3 text-center text-[10px] leading-relaxed text-white/25">
           By creating an account you agree to the
-          <NuxtLink to="/privacy" class="text-white/45 underline underline-offset-2 hover:text-white">privacy notes</NuxtLink>.
+          <NuxtLink to="/products" class="text-white/45 underline underline-offset-2 hover:text-white">products</NuxtLink>.
         </p>
 
         <p class="mt-6 text-center text-[11px] text-white/35">

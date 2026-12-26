@@ -12,7 +12,7 @@ const links = computed(() => {
   const base = [
     { to: '/documentation', label: 'Docs' },
     { to: '/about', label: 'About' },
-    { to: '/privacy', label: 'Privacy' },
+    { to: '/products', label: 'Products' },
   ]
 
   // Signed-in visitors need an obvious way back from the landing/info pages.

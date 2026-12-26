@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const links = [
-  { label: 'Privacy', to: '/privacy' },
+  { label: 'Products', to: '/products' },
   { label: 'Contact', to: '/contact' },
   { label: 'Docs', to: '/documentation' },
 ]
