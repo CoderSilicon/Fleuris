@@ -24,7 +24,7 @@
     "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w apps/electron",
     "typecheck:web": "npm run typecheck -w apps/web",
     "typecheck:electron": "npm run typecheck -w apps/electron",
-    "postinstall": "npm run postinstall -w apps/web && npm run postinstall -w apps/electron"
+    "postinstall": "npm run postinstall -w apps/web"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

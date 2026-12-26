@@ -7,7 +7,7 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
-    "postinstall": "node node_modules/electron/install.js",
+    "postinstall": "node -e \"if (!process.env.CI && !process.env.VERCEL) require('child_process').execSync('node node_modules/electron/install.js', {stdio:'inherit'})\"",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist": "npm run build && electron-builder",
