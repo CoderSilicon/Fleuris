@@ -46,7 +46,7 @@ const features = [
     <header class="rounded-3xl border border-white/[0.07] px-6 py-8 md:px-10 md:py-12">
       <h1 class="mt-4 text-4xl geist-500 tracking-tight text-[#F5F4EF] md:text-6xl">Download Fleuris</h1>
       <p class="mt-5 max-w-4xl text-base leading-relaxed text-white/55 geist-400 md:text-lg">
-        A desktop mind-map and knowledge graph app built with Electron. Think, connect, and organize your ideas in a clean, distraction-free environment — fully offline, with optional cloud sync.
+        A desktop version of the software you use. Now, mind-map and knowledge graph app, Fleuris; built Think, connect, and organize your ideas in a clean, distraction-free environment — fully offline, with optional cloud sync.
       </p>
       <p class="mt-6 max-w-3xl text-sm leading-relaxed text-white/60 geist-400 md:text-base">
         <span class="geist-500 text-[#F5F4EF]">Available now for Windows.</span>
