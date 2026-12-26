@@ -15,7 +15,11 @@ onMounted(() => {
   <div class="flex h-screen flex-col bg-[#0c0c0d] text-[#F5F4EF] geist-400">
     <AppTitleBar />
     <main class="min-h-0 flex-1 overflow-hidden">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <Transition name="page" mode="out-in">
+          <component :is="Component" />
+        </Transition>
+      </RouterView>
     </main>
   </div>
 </template>

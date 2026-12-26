@@ -374,7 +374,7 @@ onMounted(getInspirationalQuote)
     <article
       v-for="graph in filteredGraphs"
       :key="graph.slug"
-      class="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#111113] transition-colors hover:border-[#A8B9FF]/40"
+      class="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#111113] transition-[transform,border-color,box-shadow] duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#A8B9FF]/40 hover:shadow-[0_10px_28px_rgba(0,0,0,0.28)]"
     >
       <NuxtLink :to="`/dashboard/${graph.slug}`" class="block">
         <div class="h-[136px] border-b border-white/[0.06] bg-[#0b0b0c]">

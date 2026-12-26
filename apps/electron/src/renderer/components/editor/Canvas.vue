@@ -157,8 +157,8 @@ const editor = useGraphEditorContext()
         </div>
 
         <!-- Branch focus banner -->
-        <transition enter-active-class="transition duration-200 ease-out"
-            enter-from-class="-translate-y-2 opacity-0" leave-active-class="transition duration-150 ease-in"
+        <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+            enter-from-class="-translate-y-2 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
             leave-to-class="-translate-y-2 opacity-0">
             <div v-if="editor.focusedBranchNode"
                 class="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#A8B9FF]/35 bg-[#141A2B]/95 px-4 py-2.5 backdrop-blur-xl"
@@ -177,8 +177,8 @@ const editor = useGraphEditorContext()
         </transition>
 
         <!-- Connect mode hint -->
-        <transition enter-active-class="transition duration-200 ease-out"
-            enter-from-class="-translate-y-2 opacity-0" leave-active-class="transition duration-150 ease-in"
+        <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+            enter-from-class="-translate-y-2 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
             leave-to-class="-translate-y-2 opacity-0">
             <div v-if="editor.connecting.active"
                 class="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#A8B9FF]/40 bg-[#141A2B]/95 px-4 py-2.5 backdrop-blur-xl"

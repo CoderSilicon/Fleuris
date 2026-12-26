@@ -1,0 +1,53 @@
+name: Build Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync electron version with web version
+        run: |
+          WEB_VERSION=$(node -p "require('./apps/web/package.json').version")
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('apps/electron/package.json', 'utf8'));
+            pkg.version = '$WEB_VERSION';
+            fs.writeFileSync('apps/electron/package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+          echo "Electron version synced to: $WEB_VERSION"
+
+      - name: Build electron app
+        run: npm run build:electron
+
+      - name: Build installers
+        run: npx electron-builder --publish never
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: Upload installers artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: apps/electron/dist/*
+          retention-days: 30

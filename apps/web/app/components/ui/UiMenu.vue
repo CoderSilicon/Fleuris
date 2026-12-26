@@ -19,10 +19,10 @@ const appearances = {
 <template>
   <Teleport to="body">
     <transition
-      enter-active-class="transition duration-100 ease-out"
-      enter-from-class="scale-[0.98] opacity-0"
-      leave-active-class="transition duration-75 ease-in"
-      leave-to-class="scale-[0.98] opacity-0"
+      enter-active-class="transition duration-[140ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+      enter-from-class="-translate-y-0.5 scale-[0.98] opacity-0"
+      leave-active-class="transition duration-[100ms] ease-in"
+      leave-to-class="scale-[0.99] opacity-0"
     >
       <div v-if="open" class="fixed inset-0 z-[80]" @pointerdown="emit('close')" @contextmenu.prevent>
         <div

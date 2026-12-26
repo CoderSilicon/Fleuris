@@ -1,6 +1,6 @@
 {
   "name": "fleuris-app",
-  "version": "1.0.0",
+  "version": "0.2.3",
   "description": "Fleuris desktop workspace",
   "license": "ISC",
   "author": "@codersilicon",
@@ -8,9 +8,11 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "npm run icons && electron-vite build",
-    "icons": "node scripts/generate-icon.mjs",
+    "build": "electron-vite build",
     "dist": "npm run build && electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux",
     "start": "electron-vite preview",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
@@ -36,5 +38,41 @@
     "typescript": "^5.9.3",
     "vite": "8.3.5",
     "vue-tsc": "^3.4.4"
+  },
+  "build": {
+    "appId": "com.fleuris.app",
+    "productName": "Fleuris",
+    "directories": {
+      "buildResources": "assets",
+      "output": "dist"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "fl",
+        "name": "Fleuris Graph",
+        "description": "Fleuris mind-map graph file",
+        "icon": "assets/icon.ico"
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "icon": "assets/icon.ico"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "icon": "assets/icon.icns"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "assets/icon-1024.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

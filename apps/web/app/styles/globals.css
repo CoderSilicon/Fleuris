@@ -284,3 +284,66 @@ input[type='checkbox'] {
   border-left: 2px solid rgba(255, 255, 255, 0.15);
   color: rgba(255, 255, 255, 0.65);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Motion: one soft curve and short durations shared across the app.           */
+/* -------------------------------------------------------------------------- */
+:root {
+  --motion-fast: 130ms;
+  --motion-base: 190ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Zero-specificity defaults so Tailwind utilities always take precedence. */
+:where(button, a, [role='button'], input, textarea, select) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--motion-ease);
+}
+
+:where(button, a, [role='button']:not(:disabled):active) {
+  transform: scale(0.985);
+}
+
+/* Route changes: a quiet fade with a few pixels of lift. */
+.page-enter-active {
+  transition: opacity var(--motion-base) var(--motion-ease), transform var(--motion-base) var(--motion-ease);
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.page-leave-active {
+  transition: opacity 100ms ease-in;
+}
+
+.page-leave-to {
+  opacity: 0;
+}
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.motion-fade-in {
+  animation: motion-fade-in var(--motion-base) var(--motion-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

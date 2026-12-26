@@ -13,7 +13,7 @@ const props = defineProps({
   pill: { type: Boolean, default: false },
 })
 
-const base = 'inline-flex items-center justify-center gap-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+const base = 'inline-flex items-center justify-center gap-2 font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-[130ms] ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-40'
 
 const variants = {
   primary: 'bg-[#A8B9FF] text-[#0c0c0d] hover:bg-[#C4D0FF]',

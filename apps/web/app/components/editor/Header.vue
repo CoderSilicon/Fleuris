@@ -186,8 +186,8 @@ const shortcutRows = [
                 </div>
 
                 <!-- Contextual Selected Node Pill -->
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-100 ease-in"
+                <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
                     leave-to-class="scale-95 opacity-0">
                     <div v-if="editor.selectedNode"
                         class="flex h-9 items-center gap-3 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3">
@@ -212,8 +212,8 @@ const shortcutRows = [
     </header>
 
     <!-- Inside Header: Keyboard Shortcuts -->
-    <transition enter-active-class="transition duration-150 ease-out"
-        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
+    <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
         leave-to-class="-translate-y-1 opacity-0">
         <div v-if="editor.shortcutsOpen"
             class="absolute right-4 top-[68px] z-40 w-[292px] rounded-xl border border-white/[0.09] bg-[#12141A]/95 p-4 backdrop-blur-md"
@@ -249,8 +249,8 @@ const shortcutRows = [
     </transition>
 
     <!-- Inside Header: Layout chooser popover -->
-    <transition enter-active-class="transition duration-150 ease-out"
-        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
+    <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
         leave-to-class="-translate-y-1 opacity-0">
         <div v-if="editor.layoutMenuOpen"
             class="absolute right-4 top-[68px] z-40 w-[248px] rounded-xl border border-white/[0.09] bg-[#12141A]/95 p-3 backdrop-blur-md"

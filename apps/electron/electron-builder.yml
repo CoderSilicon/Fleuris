@@ -1,14 +1,30 @@
 appId: com.fleuris.app
 productName: Fleuris
 directories:
-  buildResources: build
+  buildResources: assets
+  output: dist
 files:
   - out/**
   - package.json
+fileAssociations:
+  - ext: fl
+    name: Fleuris Graph
+    description: Fleuytic file
+    icon: assets/fileIco.ico
 win:
-  icon: build/icon.ico
+  icon: assets/icon.ico
   target:
     - nsis
+mac:
+  icon: assets/icon.icns
+  target:
+    - dmg
+    - zip
+linux:
+  icon: assets/icon-1024.png
+  target:
+    - AppImage
+    - deb
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

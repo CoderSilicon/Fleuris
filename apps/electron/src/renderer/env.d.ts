@@ -24,5 +24,7 @@ interface Window {
       chrome: string
       node: string
     }
+    onOpenFile?: (callback: (filePath: string, content: string) => void) => () => void
+    rendererReady?: () => void
   }
 }

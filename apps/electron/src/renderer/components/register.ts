@@ -1,6 +1,8 @@
-import type { App, Component } from 'vue'
+import { defineAsyncComponent, type App, type Component } from 'vue'
 
-const modules = import.meta.glob<{ default: Component }>('./**/*.vue', { eager: true })
+// Non-eager glob: each component becomes a separate chunk loaded on first use
+// instead of everything landing in the entry bundle.
+const modules = import.meta.glob<{ default: Component }>('./**/*.vue')
 
 function componentName(path: string) {
   const file = path.split('/').pop()?.replace(/\.vue$/, '') || ''
@@ -10,7 +12,10 @@ function componentName(path: string) {
 }
 
 export function registerGlobalComponents(app: App) {
-  for (const [path, module] of Object.entries(modules)) {
-    app.component(componentName(path), module.default)
+  for (const [path, loader] of Object.entries(modules)) {
+    app.component(
+      componentName(path),
+      defineAsyncComponent(() => loader().then((module) => module.default)),
+    )
   }
 }

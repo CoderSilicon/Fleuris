@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:ital,wght@0,100..900;1,100..900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,6 +7,7 @@
    controls no longer fight the editor's own styling. */
 :root {
   color-scheme: dark;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --titlebar-height: 44px;
   --titlebar-bg: #0c0c0d;
   --titlebar-overlay-reserve: 138px;
@@ -31,6 +30,8 @@ body {
   margin: 0;
   min-height: 100%;
   background-color: var(--titlebar-bg);
+  font-family: var(--font-sans);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -117,15 +118,15 @@ input[type='checkbox'] {
   overscroll-behavior: contain;
 }
 
-/* Sidebar scroll areas: a slim, quiet thumb that only appears while the
-   sidebar is hovered, so the collapsed 52px rail stays clean. */
+/* Sidebar scroll areas: a slim thumb that is always visible so rows never
+   shift when it fades in, brightening on hover — VS Code-style quiet chrome. */
 .sidebar-scroll {
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 
 .sidebar-scroll:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
 }
 
 .sidebar-scroll::-webkit-scrollbar {
@@ -138,17 +139,17 @@ input[type='checkbox'] {
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.14);
   border: none;
   border-radius: 999px;
 }
 
 .sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.42);
 }
 
 /* Desktop window chrome: the custom titlebar drags the window, while real
@@ -161,15 +162,15 @@ input[type='checkbox'] {
   -webkit-app-region: no-drag;
 }
 
-.geist-100 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 100; font-style: normal; }
-.geist-200 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 200; font-style: normal; }
-.geist-300 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 300; font-style: normal; }
-.geist-400 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 400; font-style: normal; }
-.geist-500 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 500; font-style: normal; }
-.geist-600 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 600; font-style: normal; }
-.geist-700 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 700; font-style: normal; }
-.geist-800 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 800; font-style: normal; }
-.geist-900 { font-family: "Geist", sans-serif; font-optical-sizing: auto; font-weight: 900; font-style: normal; }
+.geist-100 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 100; font-style: normal; }
+.geist-200 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 200; font-style: normal; }
+.geist-300 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 300; font-style: normal; }
+.geist-400 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 400; font-style: normal; }
+.geist-500 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 500; font-style: normal; }
+.geist-600 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 600; font-style: normal; }
+.geist-700 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 700; font-style: normal; }
+.geist-800 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 800; font-style: normal; }
+.geist-900 { font-family: var(--font-sans); font-optical-sizing: auto; font-weight: 900; font-style: normal; }
 
 /* Markdown bodies rendered with v-html inside the graph editor modals. */
 .md-body p { margin: 0.6em 0; }
@@ -311,4 +312,92 @@ input[type='checkbox'] {
 .titlebar textarea,
 .titlebar [data-no-drag] {
   -webkit-app-region: no-drag;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Motion: one soft curve and short durations shared across the app.           */
+/* -------------------------------------------------------------------------- */
+:root {
+  --motion-fast: 130ms;
+  --motion-base: 190ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  :where(button, a, [role='button'], input, textarea, select) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--motion-ease);
+  }
+
+  :where(button, a, [role='button']):not(:disabled):active {
+    transform: scale(0.985);
+  }
+}
+
+/* Route changes: a quiet fade with a few pixels of lift. */
+.page-enter-active {
+  transition: opacity var(--motion-base) var(--motion-ease), transform var(--motion-base) var(--motion-ease);
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.page-leave-active {
+  transition: opacity 100ms ease-in;
+}
+
+.page-leave-to {
+  opacity: 0;
+}
+
+/* Editor outline: animate width instead of snapping the panel in or out. */
+.sidebar-enter-active {
+  transition:
+    width var(--motion-base) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-base) var(--motion-ease);
+  overflow: hidden;
+}
+
+.sidebar-leave-active {
+  transition:
+    width 150ms var(--motion-ease),
+    opacity 110ms ease-in,
+    transform 150ms var(--motion-ease);
+  overflow: hidden;
+}
+
+.sidebar-enter-from,
+.sidebar-leave-to {
+  width: 0 !important;
+  opacity: 0;
+  transform: translateX(-6px);
+}
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.motion-fade-in {
+  animation: motion-fade-in var(--motion-base) var(--motion-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

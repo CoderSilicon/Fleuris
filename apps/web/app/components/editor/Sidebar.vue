@@ -68,13 +68,13 @@ const outlineRows = computed(() => {
 
 <template>
     <aside
-        class="relative z-20 hidden shrink-0 flex-col border-l border-[#0c0c0d] bg-[#111113]/75 backdrop-blur-xl transition-[width] duration-200 ease-out lg:flex"
+        class="relative z-20 hidden shrink-0 flex-col border-l border-[#0c0c0d] bg-[#111113]/75 backdrop-blur-xl transition-[width] duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:flex"
         :class="editor.sidebarCollapsed ? 'w-[52px]' : 'w-[256px]'">
 
         <!-- ==================== COLLAPSED RAIL ==================== -->
         <template v-if="editor.sidebarCollapsed">
             <!-- Top Rail Actions: Expand & Quick Search -->
-            <div class="flex shrink-0 flex-col items-center gap-1.5 border-b border-white/[0.06] py-2.5">
+            <div class="motion-fade-in flex shrink-0 flex-col items-center gap-1.5 border-b border-white/[0.06] py-2.5">
                 <button @click="editor.toggleSidebar" aria-label="Expand outline"
                     class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/[0.07] hover:text-white">
                     <PanelLeftOpen class="h-4 w-4" :stroke-width="1.8" />
@@ -143,7 +143,7 @@ const outlineRows = computed(() => {
 
         <!-- ==================== EXPANDED OUTLINE ==================== -->
         <template v-else>
-            <div class="border-b border-white/[0.06] p-3.5">
+            <div class="motion-fade-in border-b border-white/[0.06] p-3.5">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0 flex-1">
                         <div v-if="editor.isEditingGraphTitle">
@@ -194,7 +194,7 @@ const outlineRows = computed(() => {
             </div>
 
             <!-- Hierarchical Node Outline -->
-            <div class="app-scroll flex-1 overflow-y-auto p-2" @wheel.stop>
+            <div class="motion-fade-in app-scroll flex-1 overflow-y-auto p-2" @wheel.stop>
                 <div class="flex items-center justify-between px-2 pb-1.5 pt-0.5">
                     <span
                         class="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/35">Outline</span>

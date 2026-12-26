@@ -10,6 +10,17 @@ export default defineConfig({
   },
   preload: {
     plugins: [externalizeDepsPlugin()],
+    build: {
+      // Sandboxed preload scripts must be CommonJS — an .mjs preload fails
+      // with "Cannot use import statement outside a module" and
+      // window.fleurisDesktop never gets exposed.
+      rollupOptions: {
+        output: {
+          format: 'cjs',
+          entryFileNames: '[name].js',
+        },
+      },
+    },
   },
   renderer: {
     resolve: {

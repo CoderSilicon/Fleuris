@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { downloadGraphFile } from '~/utils/graph'
-import { fetchQuote } from '~/utils/quote'
 import { userDisplayName } from '~/utils/auth'
 import { useAuth } from '~/composables/useAuth'
 import { useGraphs } from '~/composables/useGraphs'
@@ -63,11 +62,17 @@ const toast = ref('')
 let toastTimer = null
 const workspaceMenu = reactive({ open: false, x: 0, y: 0 })
 const graphMenu = reactive({ open: false, x: 0, y: 0, graph: null })
-const inspirationalQuote = ref({
-  text: 'The secret of getting ahead is getting started.',
-  author: 'Mark Twain',
-})
-const quoteLoading = ref(true)
+
+const QUOTES = [
+  { text: 'The secret of getting ahead is getting started.', author: 'Mark Twain' },
+  { text: 'Talk is cheap. Show me the nodes.', author: 'Fleuris' },
+  { text: 'A map is not the territory, but it helps you walk it.', author: 'Fleuris' },
+  { text: 'Start with one idea. The rest will find their edges.', author: 'Fleuris' },
+  { text: 'Clarity comes from connection, not categorization.', author: 'Fleuris' },
+  { text: 'Your thoughts deserve a better home than a scroll.', author: 'Fleuris' },
+]
+
+const inspirationalQuote = QUOTES[new Date().getDate() % QUOTES.length]
 
 const filteredGraphs = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -244,21 +249,6 @@ function confirmDelete() {
   deleteTarget.value = null
   showToast(`Deleted “${title}”`)
 }
-
-async function getInspirationalQuote() {
-  quoteLoading.value = true
-
-  try {
-    const quote = await fetchQuote()
-    if (quote?.text) inspirationalQuote.value = quote
-  } catch (error) {
-    console.error('Could not load an inspirational quote.', error)
-  } finally {
-    quoteLoading.value = false
-  }
-}
-
-onMounted(getInspirationalQuote)
 </script>
 
 <template>
@@ -281,16 +271,15 @@ onMounted(getInspirationalQuote)
   <!-- 1. Hero Intro: Greeting -> Quote -> Account Status -->
   <header class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
     <div class="max-w-3xl">
-      <h1 class="text-5xl font-semibold leading-none tracking-[-0.04em] text-white sm:text-6xl">
+      <h1 class="text-3xl font-semibold leading-none tracking-[-0.03em] text-white sm:text-4xl">
         {{ greeting }}
       </h1>
 
       <p
-        class="mt-3.5 min-h-6 text-[15px] italic leading-relaxed text-white/50"
-        :class="{ 'animate-pulse': quoteLoading }"
+        class="mt-3 min-h-6 text-[13px] italic leading-relaxed text-white/45"
       >
         “{{ inspirationalQuote.text }}”
-        <span v-if="inspirationalQuote.author" class="not-italic text-white/35">
+        <span v-if="inspirationalQuote.author" class="not-italic text-white/30">
           — {{ inspirationalQuote.author }}
         </span>
       </p>
@@ -399,7 +388,7 @@ onMounted(getInspirationalQuote)
     <article
       v-for="graph in filteredGraphs"
       :key="graph.slug"
-      class="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#111113] transition-colors hover:border-[#A8B9FF]/40"
+      class="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#111113] transition-[transform,border-color,box-shadow] duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#A8B9FF]/40 hover:shadow-[0_10px_28px_rgba(0,0,0,0.28)]"
       @contextmenu.prevent.stop="openGraphMenu(graph, $event)"
     >
       <NuxtLink :to="`/dashboard/${graph.slug}`" class="block">
@@ -428,11 +417,20 @@ onMounted(getInspirationalQuote)
         </div>
       </NuxtLink>
 
-      <!-- Hover Actions -->
+      <!-- Hover actions -->
       <div
-        class="absolute right-2.5 top-2.5 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#111113]/90 p-0.5 backdrop-blur-md transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+        class="absolute right-2.5 top-2.5 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#111113]/90 p-0.5 opacity-100 backdrop-blur-md transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100"
       >
-        <!-- buttons unchanged -->
+        <button
+          type="button"
+          :aria-label="`Actions for ${graph.title}`"
+          class="flex h-7 w-7 items-center justify-center rounded-md text-white/45 transition-colors hover:bg-white/[0.08] hover:text-white"
+          @click.stop="openGraphMenu(graph, $event)"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01" />
+          </svg>
+        </button>
       </div>
     </article>
   </div>

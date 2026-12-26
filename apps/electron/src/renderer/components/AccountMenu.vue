@@ -111,9 +111,9 @@ async function handleSync() {
     </button>
 
     <transition
-      enter-active-class="transition duration-150 ease-out"
+      enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
       enter-from-class="translate-y-1 scale-[0.98] opacity-0"
-      leave-active-class="transition duration-100 ease-in"
+      leave-active-class="transition duration-[130ms] ease-in"
       leave-to-class="translate-y-1 scale-[0.98] opacity-0"
     >
       <div

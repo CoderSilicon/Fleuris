@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, Search } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ChevronRight, PanelLeftClose, Search } from '@lucide/vue'
 import { useGraphEditorContext } from '~/composables/useEditor'
 
 const editor = useGraphEditorContext()
@@ -9,20 +9,49 @@ const editor = useGraphEditorContext()
 const outlineCollapsed = ref(new Set())
 const searchInput = ref(null)
 const sidebarMenu = reactive({ open: false, x: 0, y: 0 })
+const searchFocused = ref(false)
 
-const DEPTH_STEP = 15
+const DEPTH_STEP = 12
 const MAX_DEPTH = 7
+
+const saveLabel = computed(() => {
+  if (editor.saveState === 'saving') return 'Saving…'
+  if (editor.isCloud && editor.cloudStatus === 'error') return 'Sync paused'
+  if (editor.isCloud && editor.cloudStatus === 'synced') return 'Saved & synced'
+  return 'Saved locally'
+})
+
+const saveDotClass = computed(() => {
+  if (editor.saveState === 'saving') return 'bg-[#A8B9FF] animate-pulse'
+  if (editor.isCloud && editor.cloudStatus === 'error') return 'bg-[#F5A623]'
+  if (editor.isCloud && editor.cloudStatus === 'synced') return 'bg-[#34D399]'
+  return 'bg-white/30'
+})
+
+function focusSearch() {
+  editor.sidebarCollapsed = false
+  nextTick(() => searchInput.value?.focus())
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+
+  const target = event.target as HTMLElement | null
+  const tag = target?.tagName?.toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return
+
+  event.preventDefault()
+  focusSearch()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 function toggleOutline(nodeId) {
     const next = new Set(outlineCollapsed.value)
     if (next.has(nodeId)) next.delete(nodeId)
     else next.add(nodeId)
     outlineCollapsed.value = next
-}
-
-function focusSearch() {
-    editor.sidebarCollapsed = false
-    nextTick(() => searchInput.value?.focus())
 }
 
 function openSidebarMenu(event) {
@@ -42,7 +71,9 @@ function closeSidebarMenu() {
 const outlineRows = computed(() => {
     const rows = []
     const visited = new Set()
-    const filteredIds = new Set(editor.filteredNodes.map((node) => node.id))
+    // Safety: if filteredNodes is empty but nodes exist, use nodes directly
+    const nodeList = editor.filteredNodes.length ? editor.filteredNodes : editor.nodes
+    const filteredIds = new Set(nodeList.map((node) => node.id))
 
     const childIdsOf = (id) =>
         (editor.topicChildren.get(id) || []).filter((childId) => filteredIds.has(childId))
@@ -65,13 +96,13 @@ const outlineRows = computed(() => {
         }
     }
 
-    for (const node of editor.filteredNodes) {
+    for (const node of nodeList) {
         const parent = editor.getMainTopic(node.id)
         if (!parent || !filteredIds.has(parent.node.id)) walk(node, 0)
     }
 
     // Cycle safety net: anything unreachable from a root still gets a row.
-    for (const node of editor.filteredNodes) {
+    for (const node of nodeList) {
         if (!visited.has(node.id)) walk(node, 0)
     }
 
@@ -80,84 +111,13 @@ const outlineRows = computed(() => {
 </script>
 
 <template>
-    <aside
-        class="relative z-20 hidden shrink-0 flex-col border-l border-[#25252c] bg-[#0c0c0d]/75 backdrop-blur-xl transition-[width] duration-200 ease-out lg:flex"
-        :class="editor.sidebarCollapsed ? 'w-[52px]' : 'w-[256px]'"
-        @contextmenu.prevent="openSidebarMenu">
+    <Transition name="sidebar">
+        <aside
+            v-if="!editor.sidebarCollapsed"
+            class="relative z-20 hidden w-[256px] shrink-0 flex-col border-l border-[#25252c] bg-[#0c0c0d] transition-[width] duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:flex"
+            @contextmenu.prevent="openSidebarMenu">
 
-        <!-- ==================== COLLAPSED RAIL ==================== -->
-        <template v-if="editor.sidebarCollapsed">
-            <!-- Top Rail Actions: Expand & Quick Search -->
-            <div class="flex shrink-0 flex-col items-center gap-1.5 border-b border-white/[0.06] py-2.5">
-                <button @click="editor.toggleSidebar" aria-label="Expand outline"
-                    class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/[0.07] hover:text-white">
-                    <PanelLeftOpen class="h-4 w-4" :stroke-width="1.8" />
-                    <span
-                        class="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
-                        Expand outline <span class="ml-1 text-white/40">\</span>
-                    </span>
-                </button>
-
-                <button @click="focusSearch" aria-label="Search nodes"
-                    class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/[0.07] hover:text-white">
-                    <Search class="h-3.5 w-3.5" :stroke-width="2" />
-                    <span
-                        class="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
-                        Find node
-                    </span>
-                </button>
-            </div>
-
-            <!-- Meaningful Node Monogram Rail -->
-            <div class="app-scroll sidebar-scroll flex-1 space-y-1 overflow-y-auto overflow-x-visible px-1.5 py-2"
-                @wheel.stop>
-                <button v-for="node in editor.filteredNodes" :key="node.id" @click.stop="editor.openDetails(node)"
-                    @contextmenu.prevent.stop="editor.openNodeMenu(node, $event)"
-                    :aria-label="node.title"
-                    class="group relative flex h-9 w-full items-center justify-center rounded-lg transition-colors"
-                    :class="editor.selectedNodeId === node.id ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'">
-
-                    <!-- Tinted Monogram Pill (Distinguishes nodes instead of identical dots) -->
-                    <span
-                        class="flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-semibold uppercase tracking-tight transition-transform group-hover:scale-105"
-                        :style="{
-                            color: editor.nodeAccent(node),
-                            borderColor: editor.selectedNodeId === node.id ? editor.nodeAccent(node) : 'rgba(255,255,255,0.08)',
-                            backgroundColor: 'rgba(255,255,255,0.02)'
-                        }">
-                        {{ (node.title || '?').trim().slice(0, 2) }}
-                    </span>
-
-                    <!-- Root Topic Indicator Dot -->
-                    <span v-if="!editor.getMainTopic(node.id)"
-                        class="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-white/40" />
-
-                    <!-- Rich Hover Flyout Card -->
-                    <div
-                        class="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 hidden w-48 -translate-y-1/2 rounded-lg border border-white/10 bg-[#18181C] px-2.5 py-2 text-left group-hover:block">
-                        <div class="flex items-center gap-1.5">
-                            <TypeGlyph :type="node.type" :color="editor.nodeAccent(node)" class="h-2 w-2" />
-                            <p class="truncate text-[11.5px] font-medium text-white">{{ node.title }}</p>
-                        </div>
-                        <p class="mt-0.5 truncate text-[10px] text-white/45">
-                            {{ editor.getMainTopic(node.id) ? `↳ ${editor.getMainTopic(node.id).node.title}` : 'Top-level topic' }}
-                            · {{ editor.degree(node.id) }} links
-                        </p>
-                    </div>
-                </button>
-
-                <p v-if="!editor.filteredNodes.length" class="py-6 text-center text-[10px] text-white/25">—</p>
-            </div>
-
-            <!-- Bottom Node Count -->
-            <div class="shrink-0 border-t border-white/[0.06] py-2 text-center font-mono text-[10px] text-white/30"
-                title="Total nodes">
-                {{ editor.filteredNodes.length }}
-            </div>
-        </template>
-
-        <!-- ==================== EXPANDED OUTLINE ==================== -->
-        <template v-else>
+            <!-- ==================== EXPANDED OUTLINE ==================== -->
             <div class="border-b border-white/[0.06] p-3.5">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0 flex-1">
@@ -202,22 +162,25 @@ const outlineRows = computed(() => {
                     <Search
                         class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30"
                         :stroke-width="2" />
-                    <input ref="searchInput" v-model="editor.searchQuery" type="search"
+                    <input
+                        ref="searchInput"
+                        v-model="editor.searchQuery"
+                        type="search"
                         placeholder="Filter nodes…"
-                        class="w-full rounded-lg border border-white/[0.07] bg-white/[0.02] py-1.5 pl-8 pr-2.5 text-[12px] text-white/85 outline-none transition-colors placeholder:text-white/25 focus:border-[#A8B9FF]/50 focus:bg-white/[0.04]" />
+                        class="w-full rounded-lg border border-white/[0.07] bg-white/[0.02] py-1.5 pl-8 pr-7 text-[12px] text-white/85 outline-none transition-colors placeholder:text-white/25 focus:border-[#A8B9FF]/50 focus:bg-white/[0.04]"
+                        @focus="searchFocused = true"
+                        @blur="searchFocused = false"
+                    />
+                    <kbd
+                        v-if="!searchFocused"
+                        class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-white/[0.07] bg-white/[0.03] px-1 font-mono text-[9px] text-white/25"
+                        >/</kbd
+                    >
                 </div>
             </div>
 
             <!-- Hierarchical Node Outline -->
             <div class="app-scroll sidebar-scroll flex-1 overflow-y-auto p-2" @wheel.stop>
-                <div class="flex items-center justify-between px-2 pb-1.5 pt-0.5">
-                    <span
-                        class="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/35">Outline</span>
-                    <span class="rounded bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-white/40">
-                        {{ editor.filteredNodes.length }}
-                    </span>
-                </div>
-
                 <div class="space-y-0.5">
                     <div v-for="row in outlineRows" :key="row.node.id" class="relative">
                         <!-- Ancestor guide lines (chevron column is 20px wide) -->
@@ -228,6 +191,8 @@ const outlineRows = computed(() => {
                         <div class="group flex items-stretch rounded-lg transition-colors"
                             :class="editor.selectedNodeId === row.node.id ? 'bg-white/[0.08]' : 'hover:bg-white/[0.04]'"
                             @contextmenu.prevent.stop="editor.openNodeMenu(row.node, $event)">
+                            <span v-if="editor.selectedNodeId === row.node.id"
+                                class="pointer-events-none absolute bottom-1 left-0 top-1 w-0.5 rounded-full bg-[#A8B9FF]" />
                             <!-- Collapse toggle (reserves space so rows stay aligned) -->
                             <button v-if="row.childCount" @click.stop="toggleOutline(row.node.id)"
                                 :aria-label="row.collapsed ? 'Expand branch in outline' : 'Collapse branch in outline'"
@@ -239,32 +204,15 @@ const outlineRows = computed(() => {
 
                             <button @click.stop="editor.openDetails(row.node)"
                                 class="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left"
-                                :style="{ paddingLeft: `${row.depth * DEPTH_STEP}px` }">
+                                :style="{ paddingLeft: `${row.depth * DEPTH_STEP}px` }"
+                                :title="row.node.title">
                                 <TypeGlyph :type="row.node.type" :color="editor.nodeAccent(row.node)"
                                     class="h-2.5 w-2.5 shrink-0" />
 
-                                <span class="min-w-0 flex-1">
-                                    <span
-                                        class="block truncate text-[12px] font-medium transition-colors group-hover:text-white"
-                                        :class="editor.selectedNodeId === row.node.id ? 'text-white' : 'text-white/70'">
-                                        {{ row.node.title }}
-                                    </span>
-                                    <span v-if="row.depth === 0" class="block truncate text-[10px] text-white/35">
-                                        <template v-if="editor.getMainTopic(row.node.id)">
-                                            {{ editor.getMainTopic(row.node.id).node.title }}
-                                        </template>
-                                        <template v-else>Root topic</template>
-                                    </span>
-                                    <span v-else-if="row.childCount"
-                                        class="block text-[10px] text-white/30">
-                                        {{ row.childCount }} {{ row.childCount === 1 ? 'subtopic' : 'subtopics' }}
-                                    </span>
-                                </span>
-
-                                <span v-if="editor.degree(row.node.id) > 0"
-                                    class="shrink-0 font-mono text-[10px] text-white/25 group-hover:text-white/45"
-                                    title="Connections">
-                                    {{ editor.degree(row.node.id) }}
+                                <span
+                                    class="min-w-0 flex-1 truncate text-[12px] font-medium transition-colors group-hover:text-white"
+                                    :class="editor.selectedNodeId === row.node.id ? 'text-white' : 'text-white/70'">
+                                    {{ row.node.title }}
                                 </span>
                             </button>
                         </div>
@@ -275,7 +223,19 @@ const outlineRows = computed(() => {
                     No matching nodes.
                 </p>
             </div>
-        </template>
+
+        <!-- ==================== STATUS FOOTER ==================== -->
+        <div class="shrink-0 border-t border-white/[0.06] px-2.5 py-2">
+            <div class="flex items-center gap-2">
+                <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="saveDotClass" :title="saveLabel" />
+                <span class="min-w-0 flex-1 truncate text-[10.5px] text-white/35">
+                    {{ saveLabel }}
+                </span>
+                <span class="font-mono text-[10px] text-white/25">
+                    {{ editor.filteredNodes.length }}n
+                </span>
+            </div>
+        </div>
 
         <!-- Sidebar right-click menu (empty areas) -->
         <UiMenu :open="sidebarMenu.open" :x="sidebarMenu.x" :y="sidebarMenu.y" width="w-[220px]" @close="closeSidebarMenu">
@@ -321,9 +281,10 @@ const outlineRows = computed(() => {
                 class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[11.5px] text-white/65 transition-colors hover:bg-white/[0.05] hover:text-white"
                 @click="closeSidebarMenu(); editor.toggleSidebar()"
             >
-                <component :is="editor.sidebarCollapsed ? PanelLeftOpen : PanelLeftClose" class="h-3.5 w-3.5 text-white/40" :stroke-width="1.8" />
-                {{ editor.sidebarCollapsed ? 'Expand outline' : 'Collapse outline' }}
+                <PanelLeftClose class="h-3.5 w-3.5 text-white/40" :stroke-width="1.8" />
+                Hide outline
             </button>
         </UiMenu>
-    </aside>
+        </aside>
+    </Transition>
 </template>

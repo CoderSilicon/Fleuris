@@ -127,7 +127,9 @@ export function useGraphEditor() {
   const redoStack = ref([]);
   const MAX_HISTORY = 60;
 
-  const SIDEBAR_STORAGE_KEY = "fleuris.workspace.sidebar-collapsed.v1";
+  // v2: collapse now hides the sidebar entirely instead of shrinking to a rail,
+  // so the old "collapsed" preference must not carry over.
+  const SIDEBAR_STORAGE_KEY = "fleuris.workspace.sidebar-collapsed.v2";
   const sidebarCollapsed = ref(false);
 
   const disintegrateTarget = ref(null);
@@ -1394,6 +1396,10 @@ export function useGraphEditor() {
   // --- Sidebar -------------------------------------------------------------
   function toggleSidebar() {
     sidebarCollapsed.value = !sidebarCollapsed.value;
+    // Clear search when hiding so the sidebar isn't blank on reopen
+    if (sidebarCollapsed.value) {
+      searchQuery.value = "";
+    }
   }
 
   // --- Disintegration ------------------------------------------------------
@@ -1795,8 +1801,9 @@ export function useGraphEditor() {
 
   onMounted(() => {
     try {
-      sidebarCollapsed.value =
-        localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+      const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      sidebarCollapsed.value = stored === "1";
+      console.log('[sidebar] persisted state:', stored, 'collapsed:', sidebarCollapsed.value);
     } catch {
       sidebarCollapsed.value = false;
     }

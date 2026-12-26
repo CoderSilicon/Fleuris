@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Check, ChevronDown, PanelLeft, Redo2, Undo2, X } from '@lucide/vue'
 import { useGraphEditorContext } from '~/composables/useEditor'
 import { menuItemClass, menuItemIdleClass } from '~/utils/editorUi'
 
 const editor = useGraphEditorContext()
+
 
 const shortcutRows = [
     { label: 'New node', keys: 'N' },
@@ -26,7 +28,7 @@ const shortcutRows = [
 
 <template>
     <header
-        class="relative z-30 h-14 shrink-0 bg-[#0c0c0d] backdrop-blur-xl">
+        class="relative z-30 h-14 shrink-0 border-b border-white/[0.05] bg-[#0c0c0d] backdrop-blur-xl">
         <div class="flex h-full items-center justify-between px-3 md:px-4">
 
             <!-- Left: Brand, Back & Graph Title -->
@@ -44,15 +46,18 @@ const shortcutRows = [
                     </span>
                 </NuxtLink>
 
-                <!-- Title + Minimal Sync Dot -->
-                <div class="flex items-center gap-2 pl-1">
+                <!-- Sidebar toggle (left side) -->
+                <button @click="editor.toggleSidebar" :aria-label="editor.sidebarCollapsed ? 'Show outline' : 'Hide outline'"
+                    :title="editor.sidebarCollapsed ? 'Show outline' : 'Hide outline'"
+                    class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white">
+                    <PanelLeft class="h-4 w-4" :stroke-width="1.8" />
+                    <span
+                        class="pointer-events-none absolute top-full mt-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#1A1A1E] px-2 py-1 text-[11px] font-medium text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
+                        {{ editor.sidebarCollapsed ? 'Show outline' : 'Hide outline' }}
+                    </span>
+                </button>
 
-                    <!-- Subtle Sync/Save Status Dot -->
-                    <span v-if="editor.saveState === 'saving' || (editor.isCloud && editor.cloudStatus === 'syncing')"
-                        class="h-1.5 w-1.5 animate-pulse rounded-full bg-[#A8B9FF]" title="Syncing..."></span>
-                    <span v-else-if="editor.isCloud && editor.cloudStatus === 'synced'"
-                        class="h-1.5 w-1.5 rounded-full bg-white/20" title="Saved & Synced"></span>
-                </div>
+                <!-- Title + Save Status -->
             </div>
 
             <!-- Right: Icon Toolbar & Selection Context -->
@@ -60,13 +65,6 @@ const shortcutRows = [
 
                 <!-- Primary Canvas Tools -->
                 <div class="flex items-center gap-0.5 p-0.5">
-
-                    <!-- Sidebar toggle -->
-                    <button @click="editor.toggleSidebar" :aria-label="editor.sidebarCollapsed ? 'Show outline' : 'Hide outline'"
-                        :title="editor.sidebarCollapsed ? 'Show outline \\' : 'Hide outline \\'"
-                        class="group relative flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.07] hover:text-white">
-                        <PanelLeft class="h-4 w-4" :stroke-width="1.8" />
-                    </button>
 
                     <div class="mx-0.5 h-4 w-px bg-white/[0.06]"></div>
 
@@ -183,8 +181,8 @@ const shortcutRows = [
                 </div>
 
                 <!-- Contextual Selected Node Pill -->
-                <transition enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-100 ease-in"
+                <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    enter-from-class="scale-95 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
                     leave-to-class="scale-95 opacity-0">
                     <div v-if="editor.selectedNode"
                         class="flex h-9 items-center gap-3 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3">
@@ -209,8 +207,8 @@ const shortcutRows = [
     </header>
 
     <!-- Inside Header: Keyboard Shortcuts -->
-    <transition enter-active-class="transition duration-150 ease-out"
-        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
+    <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
         leave-to-class="-translate-y-1 opacity-0">
         <div v-if="editor.shortcutsOpen"
             class="absolute right-4 top-[68px] z-40 w-[292px] rounded-xl border border-white/[0.09] bg-[#12141A]/95 p-4 backdrop-blur-md"
@@ -246,8 +244,8 @@ const shortcutRows = [
     </transition>
 
     <!-- Inside Header: Layout chooser popover -->
-    <transition enter-active-class="transition duration-150 ease-out"
-        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in"
+    <transition enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-[130ms] ease-in"
         leave-to-class="-translate-y-1 opacity-0">
         <div v-if="editor.layoutMenuOpen"
             class="absolute right-4 top-[68px] z-40 w-[248px] rounded-xl border border-white/[0.09] bg-[#12141A]/95 p-3 backdrop-blur-md"

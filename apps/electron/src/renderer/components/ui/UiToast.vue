@@ -19,10 +19,10 @@ const shapes = {
 <template>
   <Teleport to="body">
     <transition
-      enter-active-class="transition duration-200 ease-out"
+      enter-active-class="transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
       enter-from-class="translate-y-2 opacity-0"
-      leave-active-class="transition duration-150 ease-in"
-      leave-to-class="translate-y-2 opacity-0"
+      leave-active-class="transition duration-[130ms] ease-in"
+      leave-to-class="translate-y-1 opacity-0"
     >
       <div
         v-if="message"

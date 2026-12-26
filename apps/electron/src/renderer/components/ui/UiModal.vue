@@ -13,16 +13,16 @@ const emit = defineEmits(['close'])
 
 const transitions = {
   scale: {
-    enterActive: 'transition duration-150 ease-out',
-    enterFrom: 'scale-[0.98] opacity-0',
-    leaveActive: 'transition duration-100 ease-in',
-    leaveTo: 'scale-[0.98] opacity-0',
+    enterActive: 'transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+    enterFrom: 'scale-[0.975] translate-y-1 opacity-0',
+    leaveActive: 'transition duration-[130ms] ease-in',
+    leaveTo: 'scale-[0.985] opacity-0',
   },
   slideUp: {
-    enterActive: 'transition duration-150 ease-out',
-    enterFrom: 'translate-y-1.5 opacity-0',
-    leaveActive: 'transition duration-100 ease-in',
-    leaveTo: 'translate-y-1.5 opacity-0',
+    enterActive: 'transition duration-[190ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+    enterFrom: 'translate-y-2 opacity-0',
+    leaveActive: 'transition duration-[130ms] ease-in',
+    leaveTo: 'translate-y-1 opacity-0',
   },
 }
 
