@@ -8,15 +8,23 @@
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "concurrently \"npm run dev --workspace=apps/web\" \"npm run dev --workspace=apps/electron\"",
-    "dev:web": "npm run dev --workspace=apps/web",
-    "dev:electron": "npm run dev --workspace=apps/electron",
-    "build": "npm run build --workspaces",
-    "build:web": "npm run build --workspace=apps/web",
-    "build:electron": "npm run build --workspace=apps/electron",
-    "dist:electron": "npm run dist --workspace=apps/electron",
-    "typecheck": "npm run typecheck --workspace=apps/electron",
-    "postinstall": "npm run postinstall --workspace=apps/web"
+    "dev": "concurrently \"npm run dev -w apps/web\" \"npm run dev -w apps/electron\"",
+    "dev:web": "npm run dev -w apps/web",
+    "dev:electron": "npm run dev -w apps/electron",
+    "build": "npm run build:web && npm run build:electron",
+    "build:web": "npm run build -w apps/web",
+    "build:electron": "npm run build -w apps/electron",
+    "preview:web": "npm run preview -w apps/web",
+    "start:electron": "npm run start -w apps/electron",
+    "generate:web": "npm run generate -w apps/web",
+    "dist:electron": "npm run dist -w apps/electron",
+    "dist:win": "npm run dist:win -w apps/electron",
+    "dist:mac": "npm run dist:mac -w apps/electron",
+    "dist:linux": "npm run dist:linux -w apps/electron",
+    "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w apps/electron",
+    "typecheck:web": "npm run typecheck -w apps/web",
+    "typecheck:electron": "npm run typecheck -w apps/electron",
+    "postinstall": "npm run postinstall -w apps/web && npm run postinstall -w apps/electron"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

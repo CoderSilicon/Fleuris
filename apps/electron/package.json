@@ -7,6 +7,7 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "dist": "npm run build && electron-builder",
@@ -38,45 +39,5 @@
     "typescript": "^5.9.3",
     "vite": "8.3.5",
     "vue-tsc": "^3.4.4"
-  },
-  "build": {
-    "appId": "com.fleuris.app",
-    "productName": "Fleuris",
-    "directories": {
-      "buildResources": "assets",
-      "output": "dist"
-    },
-    "files": [
-      "out/**",
-      "package.json"
-    ],
-    "fileAssociations": [
-      {
-        "ext": "fl",
-        "name": "Fleuris Graph",
-        "description": "Fleuris mind-map graph file",
-        "icon": "assets/icon.ico"
-      }
-    ],
-    "win": {
-      "target": ["nsis", "portable"],
-      "icon": "assets/icon.ico"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "artifactName": "fleuris-${version}-win-${arch}-setup.${ext}"
-    },
-    "portable": {
-      "artifactName": "fleuris-${version}-win-${arch}-portable.${ext}"
-    },
-    "mac": {
-      "target": ["dmg", "zip"],
-      "icon": "assets/icon.icns"
-    },
-    "linux": {
-      "target": ["AppImage", "deb"],
-      "icon": "assets/icon-1024.png"
-    }
   }
 }

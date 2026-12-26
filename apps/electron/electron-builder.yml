@@ -9,7 +9,7 @@ files:
 fileAssociations:
   - ext: fl
     name: Fleuris Graph
-    description: Fleuytic file
+    description: Fleuris mind-map graph file
     icon: assets/fileIco.ico
 win:
   icon: assets/icon.ico
